@@ -9,8 +9,10 @@ compiled or run**. Only file-level checks were made: the workflow parses as YAML
 - Project import
 - `tests/smoke_test.gd`: terrain heights, landing, joystick walk, run, jump, camera drag,
   crouch, swimming, pause and resume
-- Fails on script or shader errors
+- The test must reach its final "0 failure(s)" line; script errors fail the build
 - APK export and signature check
+- Render under a virtual display: shader errors fail the build and a screenshot is saved
+  (desktop OpenGL on the build server, so it does not prove phone behaviour)
 
 ## Needs a real phone
 - Install and launch
