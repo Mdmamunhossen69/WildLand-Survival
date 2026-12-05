@@ -23,6 +23,7 @@ var is_crouching = false
 var _capsule = CapsuleShape3D.new()
 var _collision = CollisionShape3D.new()
 var _model
+var _blob = MeshInstance3D.new()
 
 
 func _ready() -> void:
@@ -37,6 +38,59 @@ func _ready() -> void:
 	_model = CharacterModel.new()
 	add_child(_model)
 	_model.rotation.y = PI   # face away from the camera at spawn
+	_build_contact_shadow()
+
+
+func model() -> Node3D:
+	return _model
+
+
+func contact_shadow() -> MeshInstance3D:
+	return _blob
+
+
+## Soft dark patch under the feet. It grounds the character even when sun
+## shadows are off (Low profile).
+func _build_contact_shadow() -> void:
+	var gradient = Gradient.new()
+	gradient.set_color(0, Color(0, 0, 0, 0.55))
+	gradient.set_color(1, Color(0, 0, 0, 0.0))
+	var texture = GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 64
+	texture.height = 64
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(0.5, 0.0)
+	var material = StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_texture = texture
+	var quad = PlaneMesh.new()
+	quad.size = Vector2(0.9, 0.9)
+	quad.material = material
+	_blob.mesh = quad
+	_blob.top_level = true
+	_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_blob)
+
+
+func _place_contact_shadow() -> void:
+	var x: float = global_position.x
+	var z: float = global_position.z
+	var ground: float = world.height_at(x, z)
+	var above: float = global_position.y - ground
+	_blob.visible = not is_swimming and above < 2.5
+	if not _blob.visible:
+		return
+	var normal: Vector3 = Vector3(
+			world.height_at(x - 0.5, z) - world.height_at(x + 0.5, z), 1.0,
+			world.height_at(x, z - 0.5) - world.height_at(x, z + 0.5)).normalized()
+	var side: Vector3 = normal.cross(Vector3.FORWARD).normalized()
+	var size: float = clampf(1.0 - above * 0.3, 0.35, 1.0)
+	_blob.global_transform = Transform3D(
+			Basis(side, normal, side.cross(normal)).scaled_local(Vector3(size, 1.0, size)),
+			Vector3(x, ground + 0.04, z))
 
 
 func _set_height(height: float) -> void:
@@ -103,7 +157,8 @@ func _physics_process(delta: float) -> void:
 		_model.rotation.y = lerp_angle(_model.rotation.y, facing, minf(1.0, 12.0 * delta))
 
 	var flat_speed: float = Vector2(velocity.x, velocity.z).length()
-	_model.animate(delta, flat_speed, is_on_floor(), is_swimming, is_crouching)
+	_model.animate(delta, flat_speed, is_on_floor(), is_swimming, is_crouching, velocity.y)
+	_place_contact_shadow()
 
 
 func _keep_in_world() -> void:

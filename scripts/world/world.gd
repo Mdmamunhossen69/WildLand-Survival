@@ -94,6 +94,8 @@ func apply_quality(quality: Dictionary) -> void:
 	day.sun.shadow_enabled = quality["shadows"]
 	if quality["shadows"]:
 		day.sun.directional_shadow_max_distance = quality["shadow_distance"]
+	RenderingServer.directional_shadow_atlas_set_size(quality["shadow_size"], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(quality["shadow_filter"])
 
 
 func _setup_noise() -> void:

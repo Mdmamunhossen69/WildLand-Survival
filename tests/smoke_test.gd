@@ -234,6 +234,67 @@ func _test_ground(main: Node) -> void:
 	_check(world.surface_weights(0.0, z).g > 0.5, "the shore is sandy")
 
 
+## Walks or runs for a while; returns the largest knee bend and the furthest
+## the lower foot strayed from the ground.
+func _watch_gait(model: Node3D, frames: int) -> Vector2:
+	var knee: float = 0.0
+	var error: float = 0.0
+	for i in frames:
+		await physics_frame
+		knee = maxf(knee, model.angle_of("shin_l"))
+		var lower: float = minf(model.bone_height("foot_l"), model.bone_height("foot_r"))
+		error = maxf(error, absf(lower - 0.08))
+	return Vector2(knee, error)
+
+
+func _test_character(main: Node) -> void:
+	var player = main.player
+	var controls = main.controls
+	var model = player.model()
+	_check(model.skeleton.get_bone_count() == 17 and model.mesh_instance.skin != null
+			and model.mesh_instance.mesh.get_surface_count() == 1,
+			"character is one skinned mesh on 17 bones")
+
+	main.camera_rig.set_view(0.0, -0.28)
+	player.global_position = Vector3(0.0, main.world.height_at(0.0, 30.0) + 0.2, 30.0)
+	player.velocity = Vector3.ZERO
+	await _wait(60)
+	var standing_head: float = model.bone_height("head")
+	_check(absf(model.bone_height("foot_l") - 0.08) < 0.02
+			and absf(model.bone_height("foot_r") - 0.08) < 0.02, "standing: both feet on the ground")
+	_check(player.contact_shadow().visible and absf(player.contact_shadow().global_position.y
+			- main.world.height_at(0.0, 30.0)) < 0.15, "contact shadow lies on the ground")
+
+	var origin = Vector2(200.0, controls.size.y - 200.0)
+	controls.handle_touch(0, origin, true)
+	controls.handle_drag(0, origin + Vector2(0, -150), Vector2(0, -150))
+	await _wait(20)
+	var walk: Vector2 = await _watch_gait(model, 45)
+	_check(walk.x > 0.4 and walk.y < 0.02, "walking bends the knees and keeps a foot planted")
+	controls.run_active = true
+	await _wait(20)
+	var run: Vector2 = await _watch_gait(model, 45)
+	_check(run.x > walk.x + 0.3 and run.y < 0.02, "running uses a bigger stride")
+	controls.run_active = false
+	controls.handle_touch(0, origin, false)
+	await _wait(40)
+
+	controls.crouch_active = true
+	await _wait(40)
+	_check(model.bone_height("head") < standing_head - 0.35
+			and absf(model.bone_height("foot_l") - 0.08) < 0.02,
+			"crouching lowers the body with feet still planted")
+	controls.crouch_active = false
+	await _wait(40)
+
+	var jump_centre: Vector2 = controls.buttons()["jump"][0]
+	controls.handle_touch(2, jump_centre, true)
+	controls.handle_touch(2, jump_centre, false)
+	await _wait(12)
+	_check(model.angle_of("shin_l") > 0.7, "jumping tucks the legs")
+	await _wait(60)
+
+
 func _run() -> void:
 	var started: int = Time.get_ticks_msec()
 	var main = load("res://scenes/main.tscn").instantiate()
@@ -311,6 +372,7 @@ func _run() -> void:
 	await _test_benchmark(main)
 	_test_water_materials(main)
 	_test_ground(main)
+	await _test_character(main)
 
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
