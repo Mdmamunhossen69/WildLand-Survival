@@ -6,6 +6,7 @@ const DayCycle = preload("res://scripts/environment/day_cycle.gd")
 const Waterways = preload("res://scripts/world/waterways.gd")
 const WaterFeatures = preload("res://scripts/world/water_features.gd")
 const Vegetation = preload("res://scripts/world/vegetation.gd")
+const WaterMaterials = preload("res://scripts/world/water_materials.gd")
 
 const WORLD_SIZE = 512.0
 const STEP = 2.0
@@ -24,6 +25,7 @@ const CLEARING_CENTER = Vector2(0.0, 30.0)
 var heights = PackedFloat32Array()
 var ways = Waterways.new()
 var water_features
+var water_materials
 var vegetation
 var day
 var timings = {}          # build step -> milliseconds
@@ -46,6 +48,7 @@ func _ready() -> void:
 	_timed("water", _build_all_water)
 	_timed("vegetation", _build_vegetation)
 	day = DayCycle.new()
+	day.sky_changed.connect(water_materials.set_sky)
 	add_child(day)
 
 
@@ -56,9 +59,11 @@ func _timed(step: String, build: Callable) -> void:
 
 
 func _build_all_water() -> void:
+	water_materials = WaterMaterials.new(heights, VERTS)
 	_build_water()
 	water_features = WaterFeatures.new()
 	water_features.ways = ways
+	water_features.river_material = water_materials.river
 	add_child(water_features)
 
 
@@ -294,9 +299,7 @@ func _build_collision() -> void:
 
 
 func _build_water() -> void:
-	var water_material = ShaderMaterial.new()
-	water_material.shader = load("res://assets/shaders/water.gdshader")
-	_add_plane(WATER_LEVEL, water_material)
+	_add_plane(WATER_LEVEL, water_materials.sea)
 
 	var seabed = StandardMaterial3D.new()
 	seabed.albedo_color = Color(0.05, 0.12, 0.14)

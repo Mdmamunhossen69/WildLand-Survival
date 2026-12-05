@@ -188,6 +188,26 @@ func _test_benchmark(main: Node) -> void:
 	_check(not benchmark.running and not paused, "Stop test button works")
 
 
+func _test_water_materials(main: Node) -> void:
+	var materials = main.world.water_materials
+	var textured = true
+	for name in ["wave_normals", "wave_noise", "terrain_height"]:
+		textured = textured and materials.sea.get_shader_parameter(name) != null
+	_check(textured, "sea water has its wave and depth textures")
+	var map: Image = materials.sea.get_shader_parameter("terrain_height").get_image()
+	# Vertex nearest the lake centre (90, 40).
+	var depth: float = map.get_pixel(173, 148).r * 36.0 - 12.0
+	_check(absf(depth - main.world.height_at(90.0, 40.0)) < 0.3,
+			"baked height map matches the lake bed")
+	main.world.day.set_time(12.0)
+	var noon: Color = materials.sea.get_shader_parameter("sky_color")
+	main.world.day.set_time(0.0)
+	var midnight: Color = materials.sea.get_shader_parameter("sky_color")
+	_check(noon.get_luminance() > midnight.get_luminance() * 3.0,
+			"water reflection follows the time of day")
+	main.world.day.set_time(16.6)
+
+
 func _run() -> void:
 	var started: int = Time.get_ticks_msec()
 	var main = load("res://scenes/main.tscn").instantiate()
@@ -263,6 +283,7 @@ func _run() -> void:
 	_test_graphics(main)
 	_test_profiles_reach_every_instance(main)
 	await _test_benchmark(main)
+	_test_water_materials(main)
 
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)

@@ -1,6 +1,8 @@
 extends Node3D
 ## Day and night: moves the sun and moon, and tints sky, haze and ambient light.
 
+signal sky_changed(horizon: Color, top: Color)
+
 const DAY_LENGTH = 960.0       # real seconds for 24 game hours
 const UPDATE_INTERVAL = 0.25
 
@@ -24,6 +26,7 @@ func _ready() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 0.95
 	environment.fog_enabled = true
 	environment.fog_density = 0.0022
 	environment.fog_sky_affect = 0.12
@@ -65,7 +68,7 @@ func _apply() -> void:
 	sun.basis = Basis.looking_at(-light_from, Vector3.UP)
 	if is_day:
 		sun.light_color = Color(1.0, 0.96, 0.90).lerp(Color(1.0, 0.68, 0.38), golden)
-		sun.light_energy = 0.15 + 1.15 * day
+		sun.light_energy = 0.15 + 0.93 * day
 	else:
 		sun.light_color = Color(0.55, 0.66, 0.95)
 		sun.light_energy = 0.2
@@ -74,7 +77,7 @@ func _apply() -> void:
 	horizon = horizon.lerp(Color(0.98, 0.66, 0.42), golden)
 	var top: Color = Color(0.01, 0.02, 0.06).lerp(Color(0.22, 0.47, 0.82), day)
 	environment.ambient_light_color = Color(0.20, 0.27, 0.45).lerp(Color(0.62, 0.70, 0.84), day)
-	environment.ambient_light_energy = 0.75
+	environment.ambient_light_energy = 0.58
 	environment.fog_light_color = horizon.lerp(Color(0.55, 0.62, 0.70), 0.3 * day)
 
 	_sky_material.set_shader_parameter("top_color", top)
@@ -86,3 +89,4 @@ func _apply() -> void:
 	_sky_material.set_shader_parameter("sun_direction", to_sun)
 	_sky_material.set_shader_parameter("night", 1.0 - day)
 	_sky_material.set_shader_parameter("cloud_drift", _drift)
+	sky_changed.emit(horizon, top)
