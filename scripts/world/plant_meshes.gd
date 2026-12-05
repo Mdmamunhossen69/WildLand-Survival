@@ -158,6 +158,47 @@ static func broadleaf(solid: Material, leaves: Material, rng: RandomNumberGenera
 	return _finish(crown, leaves, mesh)
 
 
+## A leaning trunk with drooping fronds, for warm shores.
+static func palm(solid: Material, rng: RandomNumberGenerator, detailed: bool) -> ArrayMesh:
+	var st: SurfaceTool = _begin()
+	var segments: int = 5 if detailed else 2
+	var last = Vector3.ZERO
+	for i in segments:
+		var t: float = float(i + 1) / segments
+		var next = Vector3(1.1 * t * t, 5.6 * t, 0.0)
+		_trunk(st, last, next, lerpf(0.24, 0.13, t - 1.0 / segments), lerpf(0.24, 0.13, t))
+		last = next
+	var fronds: int = 9 if detailed else 5
+	var steps: int = 5 if detailed else 2
+	var up = [Vector3.UP, Vector3.UP, Vector3.UP]
+	for f in fronds:
+		var angle: float = TAU * f / fronds + rng.randf_range(-0.2, 0.2)
+		var out = Vector3(cos(angle), 0.0, sin(angle))
+		var across = Vector3(-out.z, 0.0, out.x)
+		var reach: float = rng.randf_range(2.3, 3.0)
+		var rise: float = rng.randf_range(0.5, 1.3)
+		var left = []
+		var middle = []
+		var right = []
+		var colors = []
+		for i in steps + 1:
+			var s: float = float(i) / steps
+			var spine: Vector3 = last + out * reach * s + Vector3.UP * (rise * s - 1.7 * s * s)
+			# Alternating widths give the ragged leaflet outline.
+			var width: float = (0.52 if i % 2 == 1 else 0.36) * (1.0 - s * 0.85)
+			middle.append(spine)
+			left.append(spine - across * width - Vector3.UP * width * 0.35)
+			right.append(spine + across * width - Vector3.UP * width * 0.35)
+			colors.append(Color(0.17 + 0.12 * s, 0.37 + 0.14 * s, 0.10, 0.06 + 0.18 * s))
+		for i in steps:
+			var c: Color = colors[i]
+			var d: Color = colors[i + 1]
+			for edge in [left, right]:
+				_tri(st, [middle[i], edge[i], edge[i + 1]], up, [c, c, d], _flat_uv())
+				_tri(st, [middle[i], edge[i + 1], middle[i + 1]], up, [c, d, d], _flat_uv())
+	return _finish(st, solid)
+
+
 static func broadleaf_far(solid: Material, rng: RandomNumberGenerator) -> ArrayMesh:
 	var st: SurfaceTool = _begin()
 	_trunk(st, Vector3.ZERO, Vector3(0, 3.0, 0), 0.28, 0.2)
@@ -179,14 +220,15 @@ static func rock(solid: Material, rng: RandomNumberGenerator) -> ArrayMesh:
 	return _finish(st, solid)
 
 
-static func _blades(st: SurfaceTool, count: int, rng: RandomNumberGenerator) -> void:
+static func _blades(st: SurfaceTool, count: int, rng: RandomNumberGenerator,
+		height: float = 1.0) -> void:
 	var root = Color(0.19, 0.33, 0.09, 0.0)
 	var up = [Vector3.UP, Vector3.UP, Vector3.UP]
 	for i in count:
 		var base = Vector3(rng.randf_range(-0.28, 0.28), -0.03, rng.randf_range(-0.28, 0.28))
 		var side: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, rng.randf_range(0.0, TAU)) * 0.035
 		var tip: Vector3 = base + Vector3(rng.randf_range(-0.18, 0.18),
-				rng.randf_range(0.3, 0.62), rng.randf_range(-0.18, 0.18))
+				rng.randf_range(0.3, 0.62) * height, rng.randf_range(-0.18, 0.18))
 		var light = Color(rng.randf_range(0.40, 0.55), rng.randf_range(0.56, 0.66), 0.19, 0.22)
 		_tri(st, [base - side, base + side, tip], up, [root, root, light], _flat_uv())
 
@@ -194,6 +236,12 @@ static func _blades(st: SurfaceTool, count: int, rng: RandomNumberGenerator) -> 
 static func grass(solid: Material, rng: RandomNumberGenerator) -> ArrayMesh:
 	var st: SurfaceTool = _begin()
 	_blades(st, 9, rng)
+	return _finish(st, solid)
+
+
+static func tall_grass(solid: Material, rng: RandomNumberGenerator) -> ArrayMesh:
+	var st: SurfaceTool = _begin()
+	_blades(st, 12, rng, 1.8)
 	return _finish(st, solid)
 
 

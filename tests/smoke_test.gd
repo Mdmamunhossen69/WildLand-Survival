@@ -295,6 +295,34 @@ func _test_character(main: Node) -> void:
 	await _wait(60)
 
 
+func _test_plant_variety(main: Node) -> void:
+	var vegetation = main.world.vegetation
+	var counts: Dictionary = vegetation.kind_counts
+	print("      note plants by kind: ", counts)
+	var all_present = true
+	for kind in ["pine_a", "oak_a", "palm_a", "sapling_pine", "sapling_oak", "bush",
+			"grass", "grass_tall", "flower_yellow", "flower_white", "flower_red"]:
+		if counts.get(kind, 0) == 0:
+			all_present = false
+			print("      note missing plant kind: ", kind)
+	_check(all_present, "pine, oak, palm, young trees, bushes, grasses and flowers are planted")
+
+	var settings = load("res://scripts/core/graphics_settings.gd")
+	var original: int = main.graphics_level
+	var drawn = []
+	for level in 3:
+		main.apply_graphics(level)
+		var total = 0
+		for instance in vegetation.groups()["grass"]:
+			total += instance.multimesh.visible_instance_count
+		drawn.append(total)
+	print("      note ground cover instances by profile: ", drawn)
+	_check(drawn[0] < drawn[1] and drawn[1] < drawn[2]
+			and absf(float(drawn[0]) / drawn[2] - settings.LEVELS[0]["density"]) < 0.08,
+			"lower profiles thin the ground cover")
+	main.apply_graphics(original)
+
+
 func _run() -> void:
 	var started: int = Time.get_ticks_msec()
 	var main = load("res://scenes/main.tscn").instantiate()
@@ -373,6 +401,7 @@ func _run() -> void:
 	_test_water_materials(main)
 	_test_ground(main)
 	await _test_character(main)
+	_test_plant_variety(main)
 
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
