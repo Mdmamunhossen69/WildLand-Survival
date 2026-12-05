@@ -58,6 +58,9 @@ func _ready() -> void:
 
 	fps_label = Label.new()
 	fps_label.position = Vector2(24, 16)
+	fps_label.add_theme_constant_override("outline_size", 6)
+	fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	fps_label.text = version_text()
 	ui.add_child(fps_label)
 
 	pause_menu = PauseMenu.new()
@@ -137,7 +140,7 @@ func _process(_delta: float) -> void:
 	_stats_worst = maxf(_stats_worst, frame_ms)
 	if _stats_time < 0.5:
 		return
-	fps_label.text = "FPS %d  |  %.1f ms (worst %.0f)  |  %d draw calls  |  %s" % [
+	fps_label.text = version_text() + "  |  FPS %d  |  %.1f ms (worst %.0f)  |  %d draw calls  |  %s" % [
 			Engine.get_frames_per_second(), _stats_time * 1000.0 / _stats_frames, _stats_worst,
 			RenderingServer.get_rendering_info(
 					RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -157,6 +160,11 @@ func _go_back() -> void:
 		resume()
 	else:
 		pause()
+
+
+## Shown on screen so that a screenshot always identifies its build.
+func version_text() -> String:
+	return "v%s" % ProjectSettings.get_setting("application/config/version")
 
 
 func pause() -> void:
