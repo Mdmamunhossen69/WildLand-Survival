@@ -245,6 +245,11 @@ func _multimesh(mesh: Mesh, transforms: Array, centre: Vector3) -> MultiMeshInst
 	return instance
 
 
+## Instance lists by kind, for tests and profiling.
+func groups() -> Dictionary:
+	return {"grass": _grass, "near_trees": _near, "far_trees": _far, "small": _small}
+
+
 func apply_quality(quality: Dictionary) -> void:
 	for instance in _grass:
 		instance.visibility_range_end = quality["grass"]

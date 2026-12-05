@@ -106,11 +106,94 @@ func _test_graphics(main: Node) -> void:
 	settings.save_level(original)
 
 
+func _test_profiles_reach_every_instance(main: Node) -> void:
+	var settings = load("res://scripts/core/graphics_settings.gd")
+	var original: int = main.graphics_level
+	var groups: Dictionary = main.world.vegetation.groups()
+	for level in settings.LEVELS.size():
+		var q: Dictionary = settings.LEVELS[level]
+		main.apply_graphics(level)
+		var wrong = 0
+		for instance in groups["grass"]:
+			wrong += int(not is_equal_approx(instance.visibility_range_end, q["grass"]))
+		for instance in groups["near_trees"] + groups["small"]:
+			wrong += int(not is_equal_approx(instance.visibility_range_end, q["trees"]))
+		for instance in groups["far_trees"]:
+			wrong += int(not is_equal_approx(instance.visibility_range_begin, q["trees"])
+					or not is_equal_approx(instance.visibility_range_end, q["far"]))
+		var sun: DirectionalLight3D = main.world.day.sun
+		wrong += int(sun.shadow_enabled != q["shadows"])
+		if q["shadows"]:
+			wrong += int(not is_equal_approx(sun.directional_shadow_max_distance,
+					q["shadow_distance"]))
+		wrong += int(main.world.water_features.mist.emitting != q["mist"])
+		wrong += int(not is_equal_approx(root.scaling_3d_scale, q["scale"]))
+		_check(wrong == 0 and not groups["grass"].is_empty(),
+				"%s profile reaches every setting and instance" % q["name"])
+	main.apply_graphics(original)
+
+
+func _wait_for_benchmark(benchmark: Node) -> void:
+	var deadline: int = Time.get_ticks_msec() + 30000
+	while benchmark.running and Time.get_ticks_msec() < deadline:
+		await process_frame
+
+
+func _test_benchmark(main: Node) -> void:
+	var script = load("res://scripts/core/benchmark.gd")
+	var frames = PackedFloat32Array()
+	for i in 99:
+		frames.append(10.0)
+	frames.append(50.0)
+	var summary: Dictionary = script.summarise(frames)
+	_check(absf(summary["average"] - 96.15) < 0.1 and absf(summary["low"] - 20.0) < 0.1
+			and is_equal_approx(summary["worst_ms"], 50.0), "FPS arithmetic is correct")
+
+	var benchmark = main.benchmark
+	benchmark.warmup = 0.05
+	benchmark.measure = 0.2
+	var position: Vector3 = main.player.global_position
+	var level: int = main.graphics_level
+	var saved_level: int = load("res://scripts/core/graphics_settings.gd").load_level()
+
+	main.pause()
+	main.pause_menu.benchmark_button.pressed.emit()
+	_check(benchmark.running and not paused and not main.controls.visible,
+			"FPS Test button starts the test and hides the controls")
+	await _wait_for_benchmark(benchmark)
+	_check(not benchmark.running and benchmark.results.size() == 9,
+			"test measures 3 views on 3 profiles")
+	_check(main.benchmark_panel.report_open() and paused, "report is shown")
+	_check(main.player.global_position.distance_to(position) < 0.1
+			and main.graphics_level == level and main.world.day.is_processing()
+			and load("res://scripts/core/graphics_settings.gd").load_level() == saved_level,
+			"position, profile, clock and saved choice are restored")
+	_check(FileAccess.file_exists("user://fps_report.txt"), "report file is written")
+	main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(main.benchmark_panel.report_open() and not main.pause_menu.visible,
+			"report survives switching to another app")
+	main.benchmark_panel.close_button.pressed.emit()
+	_check(not paused and main.controls.visible and not main.benchmark_panel.report_open(),
+			"Close returns to the game")
+
+	main.start_benchmark()
+	await _wait(5)
+	main.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_check(not benchmark.running and main.controls.visible and main.graphics_level == level
+			and main.player.global_position.distance_to(position) < 1.0,
+			"back button cancels the test and restores the game")
+	main.start_benchmark()
+	await _wait(5)
+	main.benchmark_panel.stop_button.pressed.emit()
+	_check(not benchmark.running and not paused, "Stop test button works")
+
+
 func _run() -> void:
 	var started: int = Time.get_ticks_msec()
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	print("      world built in %d ms" % (Time.get_ticks_msec() - started))
+	print("      build steps (ms): ", main.world.timings)
 	await _wait(90)
 	var world = main.world
 	var player = main.player
@@ -178,6 +261,8 @@ func _run() -> void:
 	await _test_vegetation(main)
 	await _test_day_cycle(main)
 	_test_graphics(main)
+	_test_profiles_reach_every_instance(main)
+	await _test_benchmark(main)
 
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
