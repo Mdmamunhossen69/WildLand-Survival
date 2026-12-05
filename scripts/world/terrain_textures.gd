@@ -18,7 +18,7 @@ static func grass() -> ImageTexture:
 		var light: float = painter._rng.randf()
 		var color: Color = Color(0.16, 0.27, 0.06).lerp(Color(0.52, 0.66, 0.22), light)
 		for step in painter._rng.randi_range(3, 7):
-			painter._set(int(x + lean * step), int(y - step), color)
+			painter._put(int(x + lean * step), int(y - step), color)
 	return painter._texture()
 
 
@@ -43,7 +43,7 @@ static func sand() -> ImageTexture:
 			var ripple: float = sin(TAU * y * 9.0 / SIZE + n * 6.0) * 0.035
 			var grain: float = painter._rng.randf_range(-0.045, 0.045)
 			var v: float = n * 0.10 + ripple + grain
-			painter._set(x, y, Color(0.68 + v, 0.58 + v, 0.40 + v))
+			painter._put(x, y, Color(0.68 + v, 0.58 + v, 0.40 + v))
 	return painter._texture()
 
 
@@ -61,7 +61,7 @@ static func rock() -> ImageTexture:
 			v += painter._rng.randf_range(-0.025, 0.025)
 			if absf(cracks[y * SIZE + x] / 255.0 - 0.5) < 0.022:
 				v *= 0.55
-			painter._set(x, y, Color(v * 1.04, v, v * 0.93))
+			painter._put(x, y, Color(v * 1.04, v, v * 0.93))
 	return painter._texture()
 
 
@@ -84,10 +84,10 @@ func _fill(low: Color, high: Color, frequency: float, noise_seed: int) -> void:
 	_data.resize(SIZE * SIZE * 3)
 	for y in SIZE:
 		for x in SIZE:
-			_set(x, y, low.lerp(high, noise[y * SIZE + x] / 255.0))
+			_put(x, y, low.lerp(high, noise[y * SIZE + x] / 255.0))
 
 
-func _set(x: int, y: int, color: Color) -> void:
+func _put(x: int, y: int, color: Color) -> void:
 	var at: int = (posmod(y, SIZE) * SIZE + posmod(x, SIZE)) * 3
 	_data[at] = clampi(int(color.r * 255.0), 0, 255)
 	_data[at + 1] = clampi(int(color.g * 255.0), 0, 255)
@@ -102,7 +102,7 @@ func _pebble(centre: Vector2, radius: float, color: Color) -> void:
 				continue
 			# Lit from above, shaded underneath.
 			var shade: float = 1.0 - dy / radius * 0.28
-			_set(int(centre.x) + dx, int(centre.y) + dy, color * shade)
+			_put(int(centre.x) + dx, int(centre.y) + dy, color * shade)
 
 
 func _texture() -> ImageTexture:
