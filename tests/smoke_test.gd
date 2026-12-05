@@ -320,6 +320,26 @@ func _test_plant_variety(main: Node) -> void:
 	_check(drawn[0] < drawn[1] and drawn[1] < drawn[2]
 			and absf(float(drawn[0]) / drawn[2] - settings.LEVELS[0]["density"]) < 0.08,
 			"lower profiles thin the ground cover")
+
+	# What the Low profile keeps must be spread like the whole batch.
+	var drift = 0.0
+	var measured = 0
+	for layout in vegetation.ground_layout:
+		if layout.size() < 60:
+			continue
+		var kept: int = ceili(layout.size() * settings.LEVELS[0]["density"])
+		var kept_sum = Vector3.ZERO
+		var all_sum = Vector3.ZERO
+		for i in layout.size():
+			all_sum += layout[i]
+			if i < kept:
+				kept_sum += layout[i]
+		var offset: Vector3 = kept_sum / kept - all_sum / layout.size()
+		drift += Vector2(offset.x, offset.z).length()
+		measured += 1
+	drift /= maxi(measured, 1)
+	print("      note thinned ground cover drift: %.2f m over %d batches" % [drift, measured])
+	_check(measured > 20 and drift < 2.0, "thinned ground cover stays evenly spread")
 	main.apply_graphics(original)
 
 

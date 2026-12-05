@@ -16,6 +16,7 @@ var tree_positions = PackedVector3Array()
 var rock_count = 0
 var grass_count = 0
 var kind_counts = {}    # instances placed, by kind
+var ground_layout = []  # positions in draw order, one list per ground cover batch
 
 var _rng = RandomNumberGenerator.new()
 var _forest = FastNoiseLite.new()
@@ -239,6 +240,14 @@ func _build_batches() -> void:
 		var transforms: Array = _batches[key]
 		var small_cell: bool = kind.begins_with("grass") or kind.begins_with("flower")
 		var chunk: float = GRASS_CELL if small_cell else TREE_CHUNK
+		if small_cell:
+			# Weaker profiles draw only the first part of each list, so the
+			# order must be random or whole patches would go bare.
+			_shuffle(transforms)
+			var layout = PackedVector3Array()
+			for t in transforms:
+				layout.append(t.origin)
+			ground_layout.append(layout)
 		var centre = Vector3((key[1] + 0.5) * chunk, 0.0, (key[2] + 0.5) * chunk)
 		var height: float = 0.0
 		for t in transforms:
@@ -257,6 +266,15 @@ func _build_batches() -> void:
 		else:
 			_small.append(instance)
 	_batches.clear()
+
+
+## Shuffles with the world's seed, so every run builds the same map.
+func _shuffle(list: Array) -> void:
+	for i in range(list.size() - 1, 0, -1):
+		var j: int = _rng.randi_range(0, i)
+		var held = list[i]
+		list[i] = list[j]
+		list[j] = held
 
 
 func _multimesh(mesh: Mesh, transforms: Array, centre: Vector3) -> MultiMeshInstance3D:
