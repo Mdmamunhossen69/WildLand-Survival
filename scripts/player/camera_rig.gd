@@ -36,6 +36,14 @@ func rotate_view(drag: Vector2) -> void:
 	_apply_rotation()
 
 
+func set_view(new_yaw: float, new_pitch: float) -> void:
+	yaw = new_yaw
+	pitch = clampf(new_pitch, MIN_PITCH, MAX_PITCH)
+	_apply_rotation()
+	if target != null:
+		global_position = target.global_position + Vector3(0, PIVOT_HEIGHT, 0)
+
+
 func _apply_rotation() -> void:
 	_arm.rotation = Vector3(pitch, yaw, 0.0)
 

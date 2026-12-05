@@ -20,9 +20,97 @@ func _wait(frames: int) -> void:
 		await physics_frame
 
 
+func _test_water(main: Node) -> void:
+	var world = main.world
+	var player = main.player
+	var wet = true
+	for point in world.ways.lower:
+		if world.height_at(point.x, point.z) > point.y - 0.2:
+			wet = false
+			print("      dry river bed at ", point)
+	_check(wet, "river bed is under water along its whole course")
+
+	var held = true
+	var path: PackedVector3Array = world.ways.lower
+	for i in range(1, path.size() - 1):
+		if path[i].y < 1.5:
+			continue
+		var along: Vector3 = path[i + 1] - path[i - 1]
+		var across: Vector2 = Vector2(-along.z, along.x).normalized() * 6.5
+		for side in [1.0, -1.0]:
+			var x: float = path[i].x + across.x * side
+			var z: float = path[i].z + across.y * side
+			if world.height_at(x, z) < path[i].y - 0.05:
+				held = false
+				print("      river bank too low at ", Vector2(x, z), " level ", path[i].y)
+	_check(held, "river banks hold the water")
+
+	_check(world.height_at(53.0, -94.0) - world.height_at(53.0, -86.0) > 5.0,
+			"waterfall cliff stands above the pool")
+	_check(world.water_level_at(45.0, -80.0) == 6.0, "pool water level")
+	player.global_position = Vector3(45.0, 5.6, -80.0)
+	player.velocity = Vector3.ZERO
+	await _wait(90)
+	_check(player.is_swimming, "player swims in the waterfall pool")
+	_check(absf(player.global_position.y - 4.85) < 0.3, "player floats at pool level")
+
+
+func _test_vegetation(main: Node) -> void:
+	var vegetation = main.world.vegetation
+	print("      trees=%d rocks=%d grass=%d" % [vegetation.tree_positions.size(),
+			vegetation.rock_count, vegetation.grass_count])
+	_check(vegetation.tree_positions.size() > 600, "forests are planted")
+	_check(vegetation.rock_count > 60, "rocks are placed")
+	_check(vegetation.grass_count > 8000, "grass is placed")
+
+	await _wait(2)
+	var space: PhysicsDirectSpaceState3D = main.player.get_world_3d().direct_space_state
+	var solid = 0
+	for i in 20:
+		var tree: Vector3 = vegetation.tree_positions[i * 7]
+		var query = PhysicsRayQueryParameters3D.create(
+				tree + Vector3(1.5, 1.6, 0.0), tree + Vector3(-0.1, 1.6, 0.0))
+		var hit: Dictionary = space.intersect_ray(query)
+		if not hit.is_empty() and hit["collider"].is_in_group("trees"):
+			solid += 1
+	_check(solid >= 15, "tree trunks are solid (%d of 20 rays)" % solid)
+
+
+func _test_day_cycle(main: Node) -> void:
+	var day = main.world.day
+	day.set_time(12.0)
+	var noon: float = day.sun.light_energy
+	day.set_time(0.0)
+	var midnight: float = day.sun.light_energy
+	_check(noon > 1.0 and midnight < 0.3, "noon is bright and midnight is dark")
+	var before: float = day.time_of_day
+	await create_timer(0.5).timeout
+	_check(day.time_of_day > before, "game time advances")
+	day.set_time(16.6)
+
+
+func _test_graphics(main: Node) -> void:
+	var settings = load("res://scripts/core/graphics_settings.gd")
+	var original: int = main.graphics_level
+	main.apply_graphics(0)
+	_check(not main.world.day.sun.shadow_enabled and root.scaling_3d_scale < 0.75,
+			"low profile turns shadows off and lowers resolution")
+	main.apply_graphics(2)
+	_check(main.world.day.sun.shadow_enabled and root.scaling_3d_scale > 0.95,
+			"high profile turns shadows on at full resolution")
+	main.pause_menu.graphics_button.pressed.emit()
+	_check(main.graphics_level == 0, "graphics button cycles the profile")
+	_check(settings.load_level() == 0, "graphics choice is saved")
+	_check(main.pause_menu.graphics_button.text == "Graphics: Low", "button shows the profile")
+	main.apply_graphics(original)
+	settings.save_level(original)
+
+
 func _run() -> void:
+	var started: int = Time.get_ticks_msec()
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
+	print("      world built in %d ms" % (Time.get_ticks_msec() - started))
 	await _wait(90)
 	var world = main.world
 	var player = main.player
@@ -85,6 +173,11 @@ func _run() -> void:
 	_check(paused and main.pause_menu.visible, "pause works")
 	main.resume()
 	_check(not paused and not main.pause_menu.visible, "resume works")
+
+	await _test_water(main)
+	await _test_vegetation(main)
+	await _test_day_cycle(main)
+	_test_graphics(main)
 
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
