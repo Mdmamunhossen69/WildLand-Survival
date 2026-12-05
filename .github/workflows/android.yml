@@ -68,7 +68,7 @@ jobs:
         shell: bash
         run: |
           timeout 300 godot --headless --path . -s tests/smoke_test.gd 2>&1 | tee test.log
-          if grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" import.log test.log; then
+          if grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR|^ERROR:" import.log test.log; then
             echo "Script or shader errors found"
             exit 1
           fi
@@ -102,16 +102,16 @@ jobs:
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" \
             godot --path . --rendering-driver opengl3 --audio-driver Dummy \
             --resolution 1280x720 -s tests/screenshot.gd 2>&1 | tee render.log
-          if grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR|Shader compilation failed" render.log; then
+          if grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR|Shader compilation failed|^ERROR:" render.log; then
             exit 1
           fi
-          test -s build/screenshot.png
+          grep -qx "render check done" render.log
 
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: screenshot
-          path: build/screenshot.png
+          path: build/*.png
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v6

@@ -6,6 +6,7 @@ const PlayerScene = preload("res://scenes/player/player.tscn")
 const ControlsScene = preload("res://scenes/ui/touch_controls.tscn")
 const CameraRig = preload("res://scripts/player/camera_rig.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
 
 const SPAWN_XZ = Vector2(0.0, 30.0)
 
@@ -15,6 +16,7 @@ var camera_rig
 var controls
 var pause_menu
 var fps_label: Label
+var graphics_level = 1
 
 
 func _ready() -> void:
@@ -53,9 +55,24 @@ func _ready() -> void:
 	ui.add_child(pause_menu)
 	pause_menu.resume_pressed.connect(resume)
 	pause_menu.quit_pressed.connect(func(): get_tree().quit())
+	pause_menu.graphics_pressed.connect(cycle_graphics)
+	apply_graphics(GraphicsSettings.load_level())
 
 	controls.look_dragged.connect(camera_rig.rotate_view)
 	controls.pause_requested.connect(pause)
+
+
+func apply_graphics(level: int) -> void:
+	graphics_level = clampi(level, 0, GraphicsSettings.LEVELS.size() - 1)
+	var quality: Dictionary = GraphicsSettings.LEVELS[graphics_level]
+	get_viewport().scaling_3d_scale = quality["scale"]
+	world.apply_quality(quality)
+	pause_menu.set_graphics_name(quality["name"])
+
+
+func cycle_graphics() -> void:
+	apply_graphics((graphics_level + 1) % GraphicsSettings.LEVELS.size())
+	GraphicsSettings.save_level(graphics_level)
 
 
 func _process(_delta: float) -> void:

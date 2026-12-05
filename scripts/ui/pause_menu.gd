@@ -1,8 +1,11 @@
 extends Control
-## Pause overlay with working Resume and Quit buttons.
+## Pause overlay: Resume, Graphics profile and Quit.
 
 signal resume_pressed
 signal quit_pressed
+signal graphics_pressed
+
+var graphics_button: Button
 
 
 func _ready() -> void:
@@ -30,13 +33,19 @@ func _ready() -> void:
 	box.add_child(title)
 
 	_add_button(box, "Resume", func(): resume_pressed.emit())
+	graphics_button = _add_button(box, "Graphics", func(): graphics_pressed.emit())
 	_add_button(box, "Quit Game", func(): quit_pressed.emit())
 
 
-func _add_button(parent: Node, text: String, action: Callable) -> void:
+func set_graphics_name(profile: String) -> void:
+	graphics_button.text = "Graphics: " + profile
+
+
+func _add_button(parent: Node, text: String, action: Callable) -> Button:
 	var button = Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(360, 76)
 	button.add_theme_font_size_override("font_size", 30)
 	button.pressed.connect(action)
 	parent.add_child(button)
+	return button

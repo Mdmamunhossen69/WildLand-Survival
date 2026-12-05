@@ -1,22 +1,27 @@
-# Testing report - Milestone 1
+# Testing report
 
-## Done where the code was written
-Godot and the Android SDK were not available there, so **no GDScript, shader or APK has been
-compiled or run**. Only file-level checks were made: the workflow parses as YAML and every
-`res://` path points to an existing file.
+## Automated (GitHub Actions)
+| Build | Result |
+|---|---|
+| Milestone 1, run 47353091983 | 13/13 gameplay checks, APK exported and signature verified, render check ran |
+| Milestone 2, run 47514941988 | 30/30 gameplay checks, APK exported and signature verified, 4 views rendered |
 
-## Done automatically by GitHub Actions (pending)
-- Project import
-- `tests/smoke_test.gd`: terrain heights, landing, joystick walk, run, jump, camera drag,
-  crouch, swimming, pause and resume
-- The test must reach its final "0 failure(s)" line; script errors fail the build
-- APK export and signature check
-- Render under a virtual display: shader errors fail the build and a screenshot is saved
-  (desktop OpenGL on the build server, so it does not prove phone behaviour)
+The checks cover movement, touch input, swimming, pause, river and pool water, bank height,
+vegetation counts, tree collision, day cycle and graphics profiles. Script errors, shader
+errors and engine errors in the logs fail the build.
 
-## Needs a real phone
-- Install and launch
-- Frame rate (shown top-left)
-- Touch controls with several fingers
-- Screen scaling, notch overlap, back button
-- Look of terrain, water and sky
+## Draw cost, Milestone 2 (build server, 1280x720)
+| View | Low tris / calls | Medium | High |
+|---|---|---|---|
+| spawn | 62,825 / 101 | 136,816 / 199 | 189,865 / 250 |
+| waterfall | 43,651 / 91 | 92,389 / 150 | 118,430 / 187 |
+| forest | 64,735 / 95 | 122,411 / 167 | 167,659 / 211 |
+| night | 62,827 / 101 | 128,017 / 190 | 170,117 / 226 |
+
+These are geometry counts, **not frame rates**. World generation took 837 ms on the build
+server; a phone will be slower and has not been timed.
+
+## Not tested
+- Installation and play on a real phone (both milestones)
+- Visual quality: screenshots are saved with each build but have not been reviewed
+- Frame rate, heat, battery, multi-finger touch, notches, back button

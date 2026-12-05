@@ -1,8 +1,11 @@
 extends Node3D
 ## Island terrain generated from a fixed seed, split into chunks with two
-## levels of detail, plus collision, water and sky.
+## levels of detail, plus collision, rivers, vegetation and day cycle.
 
-const SkySetup = preload("res://scripts/environment/sky_setup.gd")
+const DayCycle = preload("res://scripts/environment/day_cycle.gd")
+const Waterways = preload("res://scripts/world/waterways.gd")
+const WaterFeatures = preload("res://scripts/world/water_features.gd")
+const Vegetation = preload("res://scripts/world/vegetation.gd")
 
 const WORLD_SIZE = 512.0
 const STEP = 2.0
@@ -19,6 +22,10 @@ const LAKE_CENTER = Vector2(90.0, 40.0)
 const CLEARING_CENTER = Vector2(0.0, 30.0)
 
 var heights = PackedFloat32Array()
+var ways = Waterways.new()
+var water_features
+var vegetation
+var day
 
 var _hills = FastNoiseLite.new()
 var _ridge = FastNoiseLite.new()
@@ -34,7 +41,28 @@ func _ready() -> void:
 	_build_chunks()
 	_build_collision()
 	_build_water()
-	add_child(SkySetup.new())
+	water_features = WaterFeatures.new()
+	water_features.ways = ways
+	add_child(water_features)
+	vegetation = Vegetation.new()
+	vegetation.world = self
+	add_child(vegetation)
+	day = DayCycle.new()
+	add_child(day)
+
+
+## Water surface height at a point: rivers and pool, otherwise sea level.
+func water_level_at(x: float, z: float) -> float:
+	return ways.level_at(x, z)
+
+
+func apply_quality(quality: Dictionary) -> void:
+	vegetation.apply_quality(quality)
+	water_features.mist.emitting = quality["mist"]
+	water_features.mist.visible = quality["mist"]
+	day.sun.shadow_enabled = quality["shadows"]
+	if quality["shadows"]:
+		day.sun.directional_shadow_max_distance = quality["shadow_distance"]
 
 
 func _setup_noise() -> void:
@@ -63,6 +91,7 @@ func _shape_height(x: float, z: float) -> float:
 	h = lerpf(h, 3.0, clearing)
 
 	h += _detail.get_noise_2d(x, z) * 0.6
+	h = ways.carve(x, z, h)
 
 	var coast: float = smoothstep(0.72, 0.98, p.length() / (WORLD_SIZE * 0.5))
 	return lerpf(h, -9.0, coast)
@@ -114,7 +143,9 @@ func _color_at(ix: int, iz: int) -> Color:
 	color = color.lerp(Color(0.80, 0.71, 0.48), smoothstep(1.8, 0.8, h))
 	color = color.lerp(Color(0.42, 0.38, 0.34), smoothstep(0.84, 0.70, up))
 	color = color.lerp(Color(0.93, 0.95, 0.98), smoothstep(27.0, 34.0, h + t * 4.0))
-	if h < WATER_LEVEL - 0.5:
+	var bank: float = smoothstep(2.5, 0.0, ways.distance_to_edge(_coord(ix), _coord(iz)))
+	color = color.lerp(Color(0.50, 0.46, 0.37), bank * 0.85)
+	if h < water_level_at(_coord(ix), _coord(iz)) - 0.5:
 		color = color.lerp(Color(0.20, 0.26, 0.20), 0.6)
 	return color
 

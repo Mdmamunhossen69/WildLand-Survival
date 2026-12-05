@@ -63,7 +63,7 @@ func _physics_process(delta: float) -> void:
 	var direction: Vector3 = Vector3(move.x, 0.0, move.y).rotated(Vector3.UP, yaw)
 
 	var ground: float = world.height_at(global_position.x, global_position.z)
-	var surface: float = world.WATER_LEVEL
+	var surface: float = world.water_level_at(global_position.x, global_position.z)
 	is_swimming = ground < surface - SWIM_DEPTH and global_position.y < surface - SWIM_DEPTH + 0.35
 
 	var wants_crouch: bool = controls.crouch_active or Input.is_physical_key_pressed(KEY_C)
