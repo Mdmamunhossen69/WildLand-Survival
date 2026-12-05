@@ -208,6 +208,32 @@ func _test_water_materials(main: Node) -> void:
 	main.world.day.set_time(16.6)
 
 
+func _test_ground(main: Node) -> void:
+	var world = main.world
+	var textured = true
+	for name in ["grass", "dirt", "sand", "rock", "variation"]:
+		var texture = world.terrain_material().get_shader_parameter(name + "_texture")
+		textured = textured and texture != null and texture.get_image().has_mipmaps()
+	_check(textured, "ground has its five textures with mipmaps")
+
+	# Count grid points where each material is the strongest.
+	var dominant = [0, 0, 0, 0, 0]
+	for iz in range(-240, 241, 4):
+		for ix in range(-240, 241, 4):
+			if world.height_at(ix, iz) < 0.1:
+				continue
+			var w: Color = world.surface_weights(ix, iz)
+			var all = [1.0 - w.r - w.g - w.b - w.a, w.r, w.g, w.b, w.a]
+			dominant[all.find(all.max())] += 1
+	print("      note ground cover points (grass, dirt, sand, rock, snow): ", dominant)
+	_check(dominant.min() > 20, "grass, dirt, sand, rock and snow all appear on the island")
+
+	var z: float = 150.0
+	while world.height_at(0.0, z) > 0.8 and z < 250.0:
+		z += 1.0
+	_check(world.surface_weights(0.0, z).g > 0.5, "the shore is sandy")
+
+
 func _run() -> void:
 	var started: int = Time.get_ticks_msec()
 	var main = load("res://scenes/main.tscn").instantiate()
@@ -284,6 +310,7 @@ func _run() -> void:
 	_test_profiles_reach_every_instance(main)
 	await _test_benchmark(main)
 	_test_water_materials(main)
+	_test_ground(main)
 
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
