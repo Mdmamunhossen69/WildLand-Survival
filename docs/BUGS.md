@@ -11,3 +11,5 @@
 | B-7 | Frame rate on a phone is unmeasured | Unknown | Needs check |
 | B-8 | Appearance of river, waterfall, foliage and sky has not been reviewed by eye | Unknown | Needs check |
 | B-9 | Rocks smaller than 0.9 m have no collision | Low | By design |
+| B-10 | Low profile does not reduce sky or water shader cost | Unknown | Needs phone data |
+| B-11 | World is built on the main thread at start-up; may be slow on low-cost phones | Unknown | Needs phone data |
