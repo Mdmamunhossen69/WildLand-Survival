@@ -89,7 +89,7 @@ func _place_contact_shadow() -> void:
 	var side: Vector3 = normal.cross(Vector3.FORWARD).normalized()
 	var size: float = clampf(1.0 - above * 0.3, 0.35, 1.0)
 	_blob.global_transform = Transform3D(
-			Basis(side, normal, side.cross(normal)).scaled_local(Vector3(size, 1.0, size)),
+			Basis(side * size, normal, side.cross(normal) * size),
 			Vector3(x, ground + 0.04, z))
 
 
