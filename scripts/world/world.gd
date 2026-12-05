@@ -26,6 +26,9 @@ var ways = Waterways.new()
 var water_features
 var vegetation
 var day
+var timings = {}          # build step -> milliseconds
+var terrain_chunks = []
+var water_planes = []
 
 var _hills = FastNoiseLite.new()
 var _ridge = FastNoiseLite.new()
@@ -36,19 +39,33 @@ var _material: StandardMaterial3D
 
 func _ready() -> void:
 	_setup_noise()
-	_generate_heights()
+	_timed("heights", _generate_heights)
 	_material = _make_terrain_material()
-	_build_chunks()
-	_build_collision()
+	_timed("terrain_meshes", _build_chunks)
+	_timed("collision", _build_collision)
+	_timed("water", _build_all_water)
+	_timed("vegetation", _build_vegetation)
+	day = DayCycle.new()
+	add_child(day)
+
+
+func _timed(step: String, build: Callable) -> void:
+	var started: int = Time.get_ticks_msec()
+	build.call()
+	timings[step] = Time.get_ticks_msec() - started
+
+
+func _build_all_water() -> void:
 	_build_water()
 	water_features = WaterFeatures.new()
 	water_features.ways = ways
 	add_child(water_features)
+
+
+func _build_vegetation() -> void:
 	vegetation = Vegetation.new()
 	vegetation.world = self
 	add_child(vegetation)
-	day = DayCycle.new()
-	add_child(day)
 
 
 ## Water surface height at a point: rivers and pool, otherwise sea level.
@@ -190,6 +207,7 @@ func _build_chunks() -> void:
 			near.visibility_range_end = LOD_DISTANCE
 			near.visibility_range_end_margin = 5.0
 			add_child(near)
+			terrain_chunks.append(near)
 
 			var far = MeshInstance3D.new()
 			far.mesh = _build_chunk_mesh(x0, z0, 4, center)
@@ -198,6 +216,7 @@ func _build_chunks() -> void:
 			far.visibility_range_begin_margin = 5.0
 			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(far)
+			terrain_chunks.append(far)
 
 
 func _build_chunk_mesh(x0: int, z0: int, stride: int, center: Vector3) -> ArrayMesh:
@@ -293,3 +312,4 @@ func _add_plane(y: float, material: Material) -> void:
 	instance.position.y = y
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
+	water_planes.append(instance)

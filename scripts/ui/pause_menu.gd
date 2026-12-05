@@ -1,11 +1,13 @@
 extends Control
-## Pause overlay: Resume, Graphics profile and Quit.
+## Pause overlay: Resume, Graphics profile, FPS Test and Quit.
 
 signal resume_pressed
 signal quit_pressed
 signal graphics_pressed
+signal benchmark_pressed
 
 var graphics_button: Button
+var benchmark_button: Button
 
 
 func _ready() -> void:
@@ -34,6 +36,7 @@ func _ready() -> void:
 
 	_add_button(box, "Resume", func(): resume_pressed.emit())
 	graphics_button = _add_button(box, "Graphics", func(): graphics_pressed.emit())
+	benchmark_button = _add_button(box, "FPS Test (45 s)", func(): benchmark_pressed.emit())
 	_add_button(box, "Quit Game", func(): quit_pressed.emit())
 
 
