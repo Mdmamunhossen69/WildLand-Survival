@@ -64,15 +64,12 @@ func _build_meshes() -> void:
 	_meshes["rock_a"] = PlantMeshes.rock(solid, _rng)
 	_meshes["rock_b"] = PlantMeshes.rock(solid, _rng)
 	_meshes["grass"] = PlantMeshes.grass(solid, _rng)
-	_meshes["flower_yellow"] = PlantMeshes.flowers(solid, Color(0.98, 0.82, 0.18), _rng)
-	_meshes["flower_white"] = PlantMeshes.flowers(solid, Color(0.95, 0.93, 0.98), _rng)
-	_meshes["flower_red"] = PlantMeshes.flowers(solid, Color(0.88, 0.22, 0.26), _rng)
+	_meshes["flower"] = PlantMeshes.flowers(solid, [Color(0.98, 0.82, 0.18),
+			Color(0.95, 0.93, 0.98), Color(0.88, 0.22, 0.26)], _rng)
 	_meshes["grass_tall"] = PlantMeshes.tall_grass(solid, _rng)
 	_meshes["palm_a"] = PlantMeshes.palm(solid, _rng, true)
 	_meshes["palm_b"] = PlantMeshes.palm(solid, _rng, true)
 	_meshes["palm_far"] = PlantMeshes.palm(solid, _rng, false)
-	_meshes["sapling_pine"] = _meshes["pine_b"]
-	_meshes["sapling_oak"] = _meshes["oak_b"]
 
 
 func _slope(x: float, z: float) -> float:
@@ -89,14 +86,15 @@ func _in_view_corridor(p: Vector2) -> bool:
 
 
 func _add(kind: String, chunk: float, at: Vector3, size: float,
-		stretch: float = 1.0) -> void:
+		stretch: float = 1.0, count_as: String = "") -> void:
 	var key = [kind, floori(at.x / chunk), floori(at.z / chunk)]
 	if not _batches.has(key):
 		_batches[key] = []
 	var basis = Basis(Vector3.UP, _rng.randf_range(0.0, TAU)).scaled(
 			Vector3(size, size * stretch, size))
 	_batches[key].append(Transform3D(basis, at))
-	kind_counts[kind] = kind_counts.get(kind, 0) + 1
+	var counted: String = kind if count_as == "" else count_as
+	kind_counts[counted] = kind_counts.get(counted, 0) + 1
 
 
 ## One static body per chunk and kind of obstacle.
@@ -150,8 +148,11 @@ func _scatter_trees() -> void:
 				if extra < 0.1:
 					_add("bush", TREE_CHUNK, at, _rng.randf_range(0.6, 1.6))
 				elif extra < 0.17:
-					var young: String = "sapling_pine" if h > 9.0 else "sapling_oak"
-					_add(young, TREE_CHUNK, at, _rng.randf_range(0.22, 0.45))
+					# Young trees are small copies in the grown trees' batches,
+					# which costs no extra draw calls.
+					var species: String = "pine" if h > 9.0 else "oak"
+					_add(species + "_b", TREE_CHUNK, at, _rng.randf_range(0.22, 0.45),
+							1.0, "sapling_" + species)
 				continue
 			var pine: bool = h > 7.0 + _rng.randf() * 6.0 or _meadow.get_noise_2d(x, z) > 0.2
 			var variant: String = "a" if _rng.randf() < 0.5 else "b"
@@ -225,9 +226,7 @@ func _scatter_grass() -> void:
 				var kind: String = "grass"
 				var patch: float = _meadow.get_noise_2d(x, z)
 				if patch > 0.22 and _rng.randf() < 0.16:
-					var hue: float = _forest.get_noise_2d(z, x)
-					kind = "flower_yellow" if hue > 0.08 else (
-							"flower_white" if hue > -0.12 else "flower_red")
+					kind = "flower"
 				elif patch < -0.2 and _rng.randf() < 0.35:
 					kind = "grass_tall"
 				_add(kind, GRASS_CELL, Vector3(x, h, z), _rng.randf_range(0.7, 1.35))

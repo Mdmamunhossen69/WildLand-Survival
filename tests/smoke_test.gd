@@ -347,7 +347,7 @@ func _test_plant_variety(main: Node) -> void:
 	print("      note plants by kind: ", counts)
 	var all_present = true
 	for kind in ["pine_a", "oak_a", "palm_a", "sapling_pine", "sapling_oak", "bush",
-			"grass", "grass_tall", "flower_yellow", "flower_white", "flower_red"]:
+			"grass", "grass_tall", "flower"]:
 		if counts.get(kind, 0) == 0:
 			all_present = false
 			print("      note missing plant kind: ", kind)

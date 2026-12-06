@@ -245,13 +245,15 @@ static func tall_grass(solid: Material, rng: RandomNumberGenerator) -> ArrayMesh
 	return _finish(st, solid)
 
 
-static func flowers(solid: Material, petal: Color, rng: RandomNumberGenerator) -> ArrayMesh:
+## One clump with several petal colours, so that all flowers share a draw call.
+static func flowers(solid: Material, petals: Array, rng: RandomNumberGenerator) -> ArrayMesh:
 	var st: SurfaceTool = _begin()
 	_blades(st, 4, rng)
 	var up = [Vector3.UP, Vector3.UP, Vector3.UP]
-	var color = Color(petal.r, petal.g, petal.b, 0.18)
-	var colors = [color, color, color]
-	for i in 4:
+	for i in petals.size() * 2:
+		var petal: Color = petals[i % petals.size()]
+		var color = Color(petal.r, petal.g, petal.b, 0.18)
+		var colors = [color, color, color]
 		var at = Vector3(rng.randf_range(-0.22, 0.22), rng.randf_range(0.28, 0.45),
 				rng.randf_range(-0.22, 0.22))
 		var r: float = 0.055
