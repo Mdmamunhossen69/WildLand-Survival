@@ -15,6 +15,8 @@ var world
 var tree_positions = PackedVector3Array()
 var rock_count = 0
 var grass_count = 0
+var kind_counts = {}    # instances placed, by kind
+var ground_layout = []  # positions in draw order, one list per ground cover batch
 
 var _rng = RandomNumberGenerator.new()
 var _forest = FastNoiseLite.new()
@@ -62,8 +64,12 @@ func _build_meshes() -> void:
 	_meshes["rock_a"] = PlantMeshes.rock(solid, _rng)
 	_meshes["rock_b"] = PlantMeshes.rock(solid, _rng)
 	_meshes["grass"] = PlantMeshes.grass(solid, _rng)
-	_meshes["flower_yellow"] = PlantMeshes.flowers(solid, Color(0.98, 0.82, 0.18), _rng)
-	_meshes["flower_white"] = PlantMeshes.flowers(solid, Color(0.95, 0.93, 0.98), _rng)
+	_meshes["flower"] = PlantMeshes.flowers(solid, [Color(0.98, 0.82, 0.18),
+			Color(0.95, 0.93, 0.98), Color(0.88, 0.22, 0.26)], _rng)
+	_meshes["grass_tall"] = PlantMeshes.tall_grass(solid, _rng)
+	_meshes["palm_a"] = PlantMeshes.palm(solid, _rng, true)
+	_meshes["palm_b"] = PlantMeshes.palm(solid, _rng, true)
+	_meshes["palm_far"] = PlantMeshes.palm(solid, _rng, false)
 
 
 func _slope(x: float, z: float) -> float:
@@ -79,12 +85,16 @@ func _in_view_corridor(p: Vector2) -> bool:
 	return p.distance_to(closest) < 6.0
 
 
-func _add(kind: String, chunk: float, at: Vector3, size: float) -> void:
+func _add(kind: String, chunk: float, at: Vector3, size: float,
+		stretch: float = 1.0, count_as: String = "") -> void:
 	var key = [kind, floori(at.x / chunk), floori(at.z / chunk)]
 	if not _batches.has(key):
 		_batches[key] = []
-	var basis = Basis(Vector3.UP, _rng.randf_range(0.0, TAU)).scaled(Vector3(size, size, size))
+	var basis = Basis(Vector3.UP, _rng.randf_range(0.0, TAU)).scaled(
+			Vector3(size, size * stretch, size))
 	_batches[key].append(Transform3D(basis, at))
+	var counted: String = kind if count_as == "" else count_as
+	kind_counts[counted] = kind_counts.get(counted, 0) + 1
 
 
 ## One static body per chunk and kind of obstacle.
@@ -122,21 +132,39 @@ func _scatter_trees() -> void:
 				continue
 			if _in_view_corridor(p):
 				continue
+			var at = Vector3(x, h - 0.15, z)
+			# Palms line the outer shores.
+			if h < 3.6 and p.length() > 150.0:
+				if _rng.randf() < 0.2:
+					var palm: String = "palm_a" if _rng.randf() < 0.5 else "palm_b"
+					_plant_tree(palm, at, _rng.randf_range(0.75, 1.2))
+				continue
 			var n: float = _forest.get_noise_2d(x, z)
 			var chance: float = 0.8 if n > 0.05 else (0.22 if n > -0.2 else 0.04)
 			if from_spawn < 70.0 and from_spawn > 22.0:
 				chance = maxf(chance, 0.45)
-			var at = Vector3(x, h - 0.15, z)
 			if _rng.randf() > chance:
-				if _rng.randf() < 0.1:
-					_add("bush", TREE_CHUNK, at, _rng.randf_range(0.7, 1.5))
+				var extra: float = _rng.randf()
+				if extra < 0.1:
+					_add("bush", TREE_CHUNK, at, _rng.randf_range(0.6, 1.6))
+				elif extra < 0.17:
+					# Young trees are small copies in the grown trees' batches,
+					# which costs no extra draw calls.
+					var species: String = "pine" if h > 9.0 else "oak"
+					_add(species + "_b", TREE_CHUNK, at, _rng.randf_range(0.22, 0.45),
+							1.0, "sapling_" + species)
 				continue
 			var pine: bool = h > 7.0 + _rng.randf() * 6.0 or _meadow.get_noise_2d(x, z) > 0.2
 			var variant: String = "a" if _rng.randf() < 0.5 else "b"
 			var kind: String = ("pine_" if pine else "oak_") + variant
-			_add(kind, TREE_CHUNK, at, _rng.randf_range(0.75, 1.3))
-			tree_positions.append(at)
-			_add_collision(at + Vector3(0, 1.5, 0), _trunk_shape, "trees")
+			_plant_tree(kind, at, _rng.randf_range(0.65, 1.45))
+
+
+## A full-size tree: model, position record and a solid trunk.
+func _plant_tree(kind: String, at: Vector3, size: float) -> void:
+	_add(kind, TREE_CHUNK, at, size, _rng.randf_range(0.85, 1.18))
+	tree_positions.append(at)
+	_add_collision(at + Vector3(0, 1.5, 0), _trunk_shape, "trees")
 
 
 func _place_rock(at: Vector3, size: float) -> void:
@@ -198,7 +226,9 @@ func _scatter_grass() -> void:
 				var kind: String = "grass"
 				var patch: float = _meadow.get_noise_2d(x, z)
 				if patch > 0.22 and _rng.randf() < 0.16:
-					kind = "flower_yellow" if _forest.get_noise_2d(z, x) > 0.0 else "flower_white"
+					kind = "flower"
+				elif patch < -0.2 and _rng.randf() < 0.35:
+					kind = "grass_tall"
 				_add(kind, GRASS_CELL, Vector3(x, h, z), _rng.randf_range(0.7, 1.35))
 				grass_count += 1
 
@@ -207,8 +237,16 @@ func _build_batches() -> void:
 	for key in _batches:
 		var kind: String = key[0]
 		var transforms: Array = _batches[key]
-		var small_cell: bool = kind == "grass" or kind.begins_with("flower")
+		var small_cell: bool = kind.begins_with("grass") or kind.begins_with("flower")
 		var chunk: float = GRASS_CELL if small_cell else TREE_CHUNK
+		if small_cell:
+			# Weaker profiles draw only the first part of each list, so the
+			# order must be random or whole patches would go bare.
+			_shuffle(transforms)
+			var layout = PackedVector3Array()
+			for t in transforms:
+				layout.append(t.origin)
+			ground_layout.append(layout)
 		var centre = Vector3((key[1] + 0.5) * chunk, 0.0, (key[2] + 0.5) * chunk)
 		var height: float = 0.0
 		for t in transforms:
@@ -218,15 +256,24 @@ func _build_batches() -> void:
 		if small_cell:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_grass.append(instance)
-		elif kind.begins_with("pine") or kind.begins_with("oak"):
+		elif kind.begins_with("pine") or kind.begins_with("oak") or kind.begins_with("palm"):
 			_near.append(instance)
-			var simple: String = "pine_far" if kind.begins_with("pine") else "oak_far"
+			var simple: String = kind.get_slice("_", 0) + "_far"
 			var distant: MultiMeshInstance3D = _multimesh(_meshes[simple], transforms, centre)
 			distant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_far.append(distant)
 		else:
 			_small.append(instance)
 	_batches.clear()
+
+
+## Shuffles with the world's seed, so every run builds the same map.
+func _shuffle(list: Array) -> void:
+	for i in range(list.size() - 1, 0, -1):
+		var j: int = _rng.randi_range(0, i)
+		var held = list[i]
+		list[i] = list[j]
+		list[j] = held
 
 
 func _multimesh(mesh: Mesh, transforms: Array, centre: Vector3) -> MultiMeshInstance3D:
@@ -253,6 +300,9 @@ func groups() -> Dictionary:
 func apply_quality(quality: Dictionary) -> void:
 	for instance in _grass:
 		instance.visibility_range_end = quality["grass"]
+		# Thin the ground cover on weaker profiles.
+		var multimesh: MultiMesh = instance.multimesh
+		multimesh.visible_instance_count = ceili(multimesh.instance_count * quality["density"])
 	for instance in _near:
 		instance.visibility_range_end = quality["trees"]
 	for instance in _far:

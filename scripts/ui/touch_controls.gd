@@ -5,11 +5,16 @@ extends Control
 signal look_dragged(drag: Vector2)
 signal pause_requested
 
+const HudLayout = preload("res://scripts/ui/hud_layout.gd")
+const HudArt = preload("res://scripts/ui/hud_art.gd")
+
 const STICK_RADIUS = 95.0
+const INK = Color(1.0, 1.0, 1.0, 0.92)
 
 var move_vector = Vector2.ZERO
 var run_active = false
 var crouch_active = false
+var insets = Vector4.ZERO
 
 var _jump_queued = false
 var _stick_finger = -1
@@ -17,23 +22,31 @@ var _look_finger = -1
 var _jump_finger = -1
 var _stick_origin = Vector2.ZERO
 var _stick_knob = Vector2.ZERO
+var _art: ImageTexture
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art = HudArt.build()
 	resized.connect(queue_redraw)
 
 
-## Button layout, measured from the screen edges: name -> [centre, radius].
+func set_insets(value: Vector4) -> void:
+	if value.is_equal_approx(insets):
+		return
+	insets = value
+	queue_redraw()
+
+
+## The part of the screen free of notches and rounded corners.
+func safe_area() -> Rect2:
+	return HudLayout.safe_rect(size, insets)
+
+
+## Button name -> [centre, radius].
 func buttons() -> Dictionary:
-	var s: Vector2 = size
-	return {
-		"jump": [Vector2(s.x - 130.0, s.y - 140.0), 66.0],
-		"run": [Vector2(s.x - 285.0, s.y - 95.0), 52.0],
-		"crouch": [Vector2(s.x - 110.0, s.y - 300.0), 48.0],
-		"pause": [Vector2(s.x - 56.0, 56.0), 34.0],
-	}
+	return HudLayout.buttons(safe_area())
 
 
 func consume_jump() -> bool:
@@ -83,7 +96,8 @@ func handle_touch(finger: int, at: Vector2, pressed: bool) -> void:
 			queue_redraw()
 			return
 
-	if at.x < size.x * 0.45 and _stick_finger == -1:
+	var area: Rect2 = safe_area()
+	if at.x < area.position.x + area.size.x * 0.45 and _stick_finger == -1:
 		_stick_finger = finger
 		_stick_origin = at
 		_stick_knob = at
@@ -122,26 +136,42 @@ func _press(id: String, finger: int) -> void:
 
 
 func _draw() -> void:
-	var rest = Vector2(170.0, size.y - 170.0)
+	var rest: Vector2 = HudLayout.joystick_rest(safe_area())
 	var base: Vector2 = _stick_origin if _stick_finger != -1 else rest
 	var knob: Vector2 = _stick_knob if _stick_finger != -1 else rest
-	draw_circle(base, STICK_RADIUS, Color(0, 0, 0, 0.28))
-	draw_arc(base, STICK_RADIUS, 0.0, TAU, 48, Color(1, 1, 1, 0.45), 3.0)
-	draw_circle(knob, 40.0, Color(1, 1, 1, 0.55))
+	_shape(HudArt.DISC, base, STICK_RADIUS, Color(0.03, 0.07, 0.08, 0.30))
+	_shape(HudArt.RING, base, STICK_RADIUS, Color(1, 1, 1, 0.55))
+	_shape(HudArt.ARROWS, base, STICK_RADIUS, Color(1, 1, 1, 0.55))
+	_shape(HudArt.DISC, knob + Vector2(0, 4), 43.0, Color(0, 0, 0, 0.22))
+	_shape(HudArt.DISC, knob, 41.0, Color(0.95, 0.97, 0.96, 0.78))
+	_shape(HudArt.RING, knob, 28.0, Color(0.15, 0.25, 0.27, 0.35))
 
 	var layout: Dictionary = buttons()
-	_draw_button(layout["jump"], "JUMP", _jump_finger != -1)
-	_draw_button(layout["run"], "RUN", run_active)
-	_draw_button(layout["crouch"], "CROUCH", crouch_active)
-	_draw_button(layout["pause"], "II", false)
+	_draw_button(layout["jump"], HudArt.JUMP, _jump_finger != -1)
+	_draw_button(layout["run"], HudArt.RUN, run_active)
+	_draw_button(layout["crouch"], HudArt.CROUCH, crouch_active)
+	_draw_button(layout["pause"], HudArt.PAUSE, false)
+	# All text comes after all shapes, so each kind is drawn in one batch.
+	for caption in [["jump", "JUMP"], ["run", "RUN"], ["crouch", "CROUCH"]]:
+		var centre: Vector2 = layout[caption[0]][0]
+		var radius: float = layout[caption[0]][1]
+		draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, radius * 0.60), caption[1],
+				HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 17, INK)
 
 
-func _draw_button(spec: Array, text: String, active: bool) -> void:
+func _draw_button(spec: Array, icon: int, active: bool) -> void:
 	var centre: Vector2 = spec[0]
 	var radius: float = spec[1]
-	var fill: Color = Color(0.95, 0.66, 0.2, 0.75) if active else Color(0, 0, 0, 0.35)
-	draw_circle(centre, radius, fill)
-	draw_arc(centre, radius, 0.0, TAU, 40, Color(1, 1, 1, 0.55), 3.0)
-	var font: Font = ThemeDB.fallback_font
-	draw_string(font, centre + Vector2(-radius, 7.0), text,
-			HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 20, Color.WHITE)
+	var fill: Color = Color(0.93, 0.62, 0.16, 0.82) if active else Color(0.03, 0.07, 0.08, 0.42)
+	_shape(HudArt.DISC, centre + Vector2(0, 4), radius, Color(0, 0, 0, 0.18))
+	_shape(HudArt.DISC, centre, radius, fill)
+	_shape(HudArt.RING, centre, radius, Color(1, 1, 1, 0.65))
+	_shape(icon, centre, radius, INK)
+
+
+## Draws one cell of the shared art, scaled to the given radius and tinted.
+func _shape(cell: int, centre: Vector2, radius: float, color: Color) -> void:
+	var half: float = radius * HudArt.CELL * 0.5 / HudArt.RADIUS
+	draw_texture_rect_region(_art,
+			Rect2(centre - Vector2(half, half), Vector2(half, half) * 2.0),
+			HudArt.region(cell), color)

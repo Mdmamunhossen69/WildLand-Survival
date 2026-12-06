@@ -33,8 +33,8 @@ jobs:
       - name: Download Godot and export templates
         run: |
           BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
-          curl -fsSL -o godot.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          curl -fsSL -o templates.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          curl -fsSL --retry 5 --retry-all-errors -o godot.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL --retry 5 --retry-all-errors -o templates.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           unzip -q godot.zip -d "$RUNNER_TEMP/godot"
           mv "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
@@ -144,6 +144,27 @@ jobs:
         with:
           name: screenshot-4-night
           path: build/shot_night.png
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshot-5-lake
+          path: build/shot_lake.png
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshot-6-sea
+          path: build/shot_sea.png
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshot-7-sunset
+          path: build/shot_sunset.png
           if-no-files-found: warn
 
       - uses: actions/upload-artifact@v6

@@ -4,15 +4,14 @@ extends Node3D
 const Waterways = preload("res://scripts/world/waterways.gd")
 
 var ways
+var river_material: Material
 var mist: CPUParticles3D
 
 
 func _ready() -> void:
-	var river = ShaderMaterial.new()
-	river.shader = load("res://assets/shaders/river.gdshader")
-	_add_mesh(_ribbon(ways.lower, Waterways.LOWER_HALF * 0.95), river)
-	_add_mesh(_ribbon(ways.upper, Waterways.UPPER_HALF * 0.95), river)
-	_add_mesh(_disc(), river)
+	_add_mesh(_ribbon(ways.lower, Waterways.LOWER_HALF * 0.95), river_material)
+	_add_mesh(_ribbon(ways.upper, Waterways.UPPER_HALF * 0.95), river_material)
+	_add_mesh(_disc(), river_material)
 
 	var fall = ShaderMaterial.new()
 	fall.shader = load("res://assets/shaders/waterfall.gdshader")
@@ -73,12 +72,13 @@ func _disc() -> ArrayMesh:
 	var centre = Vector3(Waterways.POOL_CENTER.x, Waterways.POOL_LEVEL, Waterways.POOL_CENTER.y)
 	var radius: float = Waterways.POOL_RADIUS * 0.95
 	var verts = PackedVector3Array([centre])
-	var uvs = PackedVector2Array([Vector2(0.5, 0.0)])
+	# Planar UVs so the pool flows the same way as the stream leaving it.
+	var uvs = PackedVector2Array([Vector2(0.5, centre.z)])
 	var indices = PackedInt32Array()
 	for i in segments + 1:
 		var angle: float = TAU * i / segments
 		verts.append(centre + Vector3(cos(angle), 0.0, sin(angle)) * radius)
-		uvs.append(Vector2(0.75, angle * 2.0))
+		uvs.append(Vector2(0.5 + cos(angle) * 0.45, centre.z + sin(angle) * radius))
 	for i in segments:
 		indices.append_array(PackedInt32Array([0, i + 1, i + 2]))
 	return _commit(verts, uvs, indices)

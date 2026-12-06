@@ -7,6 +7,7 @@ signal finished(report: String)
 signal cancelled
 
 const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
+const MemoryInfo = preload("res://scripts/core/memory_info.gd")
 
 # name, player x, player z, camera yaw
 const VIEWS = [
@@ -125,6 +126,7 @@ func _process(_delta: float) -> void:
 	summary["view"] = view[0]
 	summary["draw_calls"] = _draw_calls
 	summary["primitives"] = _primitives
+	summary["memory"] = MemoryInfo.read()
 	results.append(summary)
 	_index += 1
 	if _index < _steps.size():
@@ -161,9 +163,10 @@ func _format_report() -> String:
 				roundi(DisplayServer.screen_get_refresh_rate())],
 		"World build (ms): %s" % str(main.world.timings),
 		"",
-		"profile / view: average FPS, 1% low, worst frame, draw calls, triangles",
+		"profile / view: average FPS, 1% low, worst frame, draw calls, triangles, RAM, video",
 	])
 	for r in results:
-		lines.append("%s / %s: %.1f, %.1f, %.0f ms, %d, %d" % [r["level"], r["view"],
-				r["average"], r["low"], r["worst_ms"], r["draw_calls"], r["primitives"]])
+		lines.append("%s / %s: %.1f, %.1f, %.0f ms, %d, %d, %s, %s" % [r["level"], r["view"],
+				r["average"], r["low"], r["worst_ms"], r["draw_calls"], r["primitives"],
+				MemoryInfo.text(r["memory"]["process"]), MemoryInfo.text(r["memory"]["video"])])
 	return "\n".join(lines)

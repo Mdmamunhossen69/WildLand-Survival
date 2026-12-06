@@ -9,6 +9,7 @@ var copy_button: Button
 var close_button: Button
 
 var _banner: HBoxContainer
+var _box: VBoxContainer
 var _status: Label
 var _results: ColorRect
 var _text: Label
@@ -37,6 +38,7 @@ func _ready() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,
 			Control.PRESET_MODE_MINSIZE, 36)
 	_results.add_child(box)
+	_box = box
 	var scroll = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
@@ -59,6 +61,14 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
+
+
+func set_insets(insets: Vector4) -> void:
+	_banner.position = Vector2(24.0 + insets.x, 60.0 + insets.y)
+	_box.offset_left = 36.0 + insets.x
+	_box.offset_top = 36.0 + insets.y
+	_box.offset_right = -36.0 - insets.z
+	_box.offset_bottom = -36.0 - insets.w
 
 
 func show_progress(text: String) -> void:

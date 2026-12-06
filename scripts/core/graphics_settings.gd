@@ -4,11 +4,14 @@ extends RefCounted
 const PATH = "user://settings.cfg"
 const DEFAULT_LEVEL = 1
 const LEVELS = [
-	{"name": "Low", "scale": 0.7, "shadows": false, "shadow_distance": 0.0,
+	{"name": "Low", "density": 0.45, "scale": 0.7, "shadows": false, "shadow_distance": 0.0,
+			"shadow_size": 1024, "shadow_filter": RenderingServer.SHADOW_QUALITY_HARD,
 			"grass": 28.0, "trees": 60.0, "far": 160.0, "mist": false},
-	{"name": "Medium", "scale": 0.85, "shadows": true, "shadow_distance": 35.0,
+	{"name": "Medium", "density": 0.75, "scale": 0.85, "shadows": true, "shadow_distance": 30.0,
+			"shadow_size": 2048, "shadow_filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 			"grass": 40.0, "trees": 85.0, "far": 230.0, "mist": true},
-	{"name": "High", "scale": 1.0, "shadows": true, "shadow_distance": 60.0,
+	{"name": "High", "density": 1.0, "scale": 1.0, "shadows": true, "shadow_distance": 55.0,
+			"shadow_size": 4096, "shadow_filter": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
 			"grass": 58.0, "trees": 125.0, "far": 340.0, "mist": true},
 ]
 

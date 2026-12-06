@@ -1,13 +1,16 @@
 # Performance notes
 
-Numbers below come from the build server (desktop OpenGL, 1280x720, run 47516942933).
+The profile table is current for v0.3.2. The measurements further down come from the
+build **before** the visual pass (desktop OpenGL, 1280x720, run 47516942933).
 They count geometry and draw calls. **They are not phone frame rates.**
 
 ## What each graphics profile changes
 | Setting | Low | Medium | High |
 |---|---|---|---|
 | 3D resolution scale | 0.70 | 0.85 | 1.00 |
-| Sun shadows | off | to 35 m | to 60 m |
+| Sun shadows | off | to 30 m | to 55 m |
+| Shadow map size / softening | - | 2048 / low | 4096 / medium |
+| Share of grass and flowers drawn | 45% | 75% | 100% |
 | Grass and flowers visible to | 28 m | 40 m | 58 m |
 | Detailed trees, bushes, rocks to | 60 m | 85 m | 125 m |
 | Simple distant trees to | 160 m | 230 m | 340 m |
@@ -16,8 +19,16 @@ They count geometry and draw calls. **They are not phone frame rates.**
 Distances are measured to the centre of a 64 m chunk (32 m for grass), so the visible edge
 varies around these values.
 
-**Not changed by any profile:** sky and cloud shader, water shaders, terrain detail distance,
-shadow map size (1024 on mobile), number of plants generated, anti-aliasing, frame cap.
+**Not changed by any profile:** sky and cloud shader, water shaders, terrain textures and
+detail distance, distant hills, number of plants generated, anti-aliasing, frame cap.
+
+The visual pass added work that has **not** been measured on a phone: four ground textures
+per pixel, noise-based water, a more detailed sky and larger shadow maps on Medium and High.
+
+## Memory
+The on-screen text shows the game's resident memory (RAM) and the renderer's video memory,
+and the FPS report records both for every view. Build server, software rendering:
+process 505 MB, video 20 MB. This does not predict a phone's figures.
 
 Checked automatically: every value above reaches the engine and every plant batch; lowering
 shadows, grass range or tree range reduces the measured work; lowering the resolution scale

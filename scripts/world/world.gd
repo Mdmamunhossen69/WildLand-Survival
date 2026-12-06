@@ -3,9 +3,12 @@ extends Node3D
 ## levels of detail, plus collision, rivers, vegetation and day cycle.
 
 const DayCycle = preload("res://scripts/environment/day_cycle.gd")
+const Horizon = preload("res://scripts/environment/horizon.gd")
 const Waterways = preload("res://scripts/world/waterways.gd")
 const WaterFeatures = preload("res://scripts/world/water_features.gd")
 const Vegetation = preload("res://scripts/world/vegetation.gd")
+const WaterMaterials = preload("res://scripts/world/water_materials.gd")
+const TerrainTextures = preload("res://scripts/world/terrain_textures.gd")
 
 const WORLD_SIZE = 512.0
 const STEP = 2.0
@@ -20,12 +23,20 @@ const SEED = 20260
 const MOUNTAIN_CENTER = Vector2(0.0, -150.0)
 const LAKE_CENTER = Vector2(90.0, 40.0)
 const CLEARING_CENTER = Vector2(0.0, 30.0)
+# Secondary hills as (x, z, radius, height).
+const HILLS = [
+	Vector4(-130.0, 60.0, 60.0, 16.0), Vector4(-70.0, -85.0, 45.0, 11.0),
+	Vector4(155.0, -80.0, 50.0, 20.0), Vector4(60.0, 150.0, 40.0, 9.0),
+]
+const BEACH_HEIGHT = 3.0
 
 var heights = PackedFloat32Array()
 var ways = Waterways.new()
 var water_features
+var water_materials
 var vegetation
 var day
+var horizon
 var timings = {}          # build step -> milliseconds
 var terrain_chunks = []
 var water_planes = []
@@ -34,18 +45,24 @@ var _hills = FastNoiseLite.new()
 var _ridge = FastNoiseLite.new()
 var _detail = FastNoiseLite.new()
 var _tint = FastNoiseLite.new()
-var _material: StandardMaterial3D
+var _crag = FastNoiseLite.new()
+var _woods = FastNoiseLite.new()
+var _material: ShaderMaterial
 
 
 func _ready() -> void:
 	_setup_noise()
 	_timed("heights", _generate_heights)
-	_material = _make_terrain_material()
+	_timed("textures", _make_terrain_material)
 	_timed("terrain_meshes", _build_chunks)
 	_timed("collision", _build_collision)
 	_timed("water", _build_all_water)
 	_timed("vegetation", _build_vegetation)
 	day = DayCycle.new()
+	day.sky_changed.connect(water_materials.set_sky)
+	horizon = Horizon.new()
+	add_child(horizon)
+	day.sky_changed.connect(horizon.set_sky)
 	add_child(day)
 
 
@@ -56,9 +73,11 @@ func _timed(step: String, build: Callable) -> void:
 
 
 func _build_all_water() -> void:
+	water_materials = WaterMaterials.new(heights, VERTS)
 	_build_water()
 	water_features = WaterFeatures.new()
 	water_features.ways = ways
+	water_features.river_material = water_materials.river
 	add_child(water_features)
 
 
@@ -80,6 +99,8 @@ func apply_quality(quality: Dictionary) -> void:
 	day.sun.shadow_enabled = quality["shadows"]
 	if quality["shadows"]:
 		day.sun.directional_shadow_max_distance = quality["shadow_distance"]
+	RenderingServer.directional_shadow_atlas_set_size(quality["shadow_size"], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(quality["shadow_filter"])
 
 
 func _setup_noise() -> void:
@@ -91,6 +112,11 @@ func _setup_noise() -> void:
 	_detail.frequency = 0.05
 	_tint.seed = SEED + 3
 	_tint.frequency = 0.03
+	_crag.seed = SEED + 5
+	_crag.frequency = 0.035
+	# Same noise as the vegetation's forest map, so soil shows under woods.
+	_woods.seed = 777
+	_woods.frequency = 0.012
 
 
 func _shape_height(x: float, z: float) -> float:
@@ -100,6 +126,13 @@ func _shape_height(x: float, z: float) -> float:
 	var m: float = smoothstep(150.0, 0.0, p.distance_to(MOUNTAIN_CENTER))
 	var ridge: float = 1.0 - absf(_ridge.get_noise_2d(x, z))
 	h += m * m * (30.0 + ridge * 25.0)
+	var crag: float = 1.0 - absf(_crag.get_noise_2d(x, z))
+	h += smoothstep(0.1, 0.6, m) * (crag - 0.7) * 9.0
+
+	for hill in HILLS:
+		var rise: float = smoothstep(hill.z, hill.z * 0.1,
+				p.distance_to(Vector2(hill.x, hill.y)))
+		h += rise * hill.w * (0.8 + 0.4 * crag * rise)
 
 	var lake: float = smoothstep(55.0, 20.0, p.distance_to(LAKE_CENTER))
 	h = lerpf(h, -5.0, lake)
@@ -108,10 +141,13 @@ func _shape_height(x: float, z: float) -> float:
 	h = lerpf(h, 3.0, clearing)
 
 	h += _detail.get_noise_2d(x, z) * 0.6
-	h = ways.carve(x, z, h)
 
 	var coast: float = smoothstep(0.72, 0.98, p.length() / (WORLD_SIZE * 0.5))
-	return lerpf(h, -9.0, coast)
+	h = lerpf(h, -9.0, coast)
+	# Flatten ground close to sea level into wider beaches.
+	if h > 0.0 and h < BEACH_HEIGHT:
+		h = BEACH_HEIGHT * pow(h / BEACH_HEIGHT, 1.45)
+	return ways.carve(x, z, h)
 
 
 func _generate_heights() -> void:
@@ -152,44 +188,50 @@ func _normal_at(ix: int, iz: int) -> Vector3:
 	return Vector3(dx, 2.0 * STEP, dz).normalized()
 
 
+## Material weights for one grid vertex: r dirt, g sand, b rock, a snow.
+## The remainder is grass. Later layers cover earlier ones.
 func _color_at(ix: int, iz: int) -> Color:
+	var x: float = _coord(ix)
+	var z: float = _coord(iz)
 	var h: float = _grid_height(ix, iz)
 	var up: float = _normal_at(ix, iz).y
-	var t: float = _tint.get_noise_2d(_coord(ix), _coord(iz)) * 0.5 + 0.5
-	var color: Color = Color(0.20, 0.36, 0.11).lerp(Color(0.42, 0.55, 0.18), t)
-	color = color.lerp(Color(0.80, 0.71, 0.48), smoothstep(1.8, 0.8, h))
-	color = color.lerp(Color(0.42, 0.38, 0.34), smoothstep(0.84, 0.70, up))
-	color = color.lerp(Color(0.93, 0.95, 0.98), smoothstep(27.0, 34.0, h + t * 4.0))
-	var bank: float = smoothstep(2.5, 0.0, ways.distance_to_edge(_coord(ix), _coord(iz)))
-	color = color.lerp(Color(0.50, 0.46, 0.37), bank * 0.85)
-	if h < water_level_at(_coord(ix), _coord(iz)) - 0.5:
-		color = color.lerp(Color(0.20, 0.26, 0.20), 0.6)
-	return color
+	var t: float = _tint.get_noise_2d(x, z) * 0.5 + 0.5
+
+	var dirt: float = smoothstep(0.60, 0.82, t) * 0.85
+	dirt = maxf(dirt, smoothstep(0.02, 0.18, _woods.get_noise_2d(x, z)) * 0.6)
+	dirt = maxf(dirt, smoothstep(0.95, 0.85, up) * 0.65)
+	var bank: float = smoothstep(2.5, 0.0, ways.distance_to_edge(x, z))
+	dirt = maxf(dirt, bank * 0.9)
+	var sand: float = smoothstep(2.5, 1.4, h + (t - 0.5) * 1.6) * (1.0 - bank * 0.7)
+	var rock: float = smoothstep(0.85, 0.71, up)
+	rock = maxf(rock, smoothstep(17.0, 26.0, h) * smoothstep(0.45, 0.68, t))
+	rock = maxf(rock, bank * 0.3)
+	var snow: float = smoothstep(27.0, 34.0, h + t * 5.0) * smoothstep(0.55, 0.78, up)
+
+	dirt *= (1.0 - sand) * (1.0 - rock) * (1.0 - snow)
+	sand *= (1.0 - rock) * (1.0 - snow)
+	rock *= 1.0 - snow
+	return Color(dirt, sand, rock, snow)
 
 
-func _make_terrain_material() -> StandardMaterial3D:
-	var noise = FastNoiseLite.new()
-	noise.seed = SEED + 4
-	noise.frequency = 0.04
-	var ramp = Gradient.new()
-	ramp.set_color(0, Color(0.72, 0.72, 0.72))
-	ramp.set_color(1, Color(1, 1, 1))
-	var texture = NoiseTexture2D.new()
-	texture.width = 256
-	texture.height = 256
-	texture.seamless = true
-	texture.noise = noise
-	texture.color_ramp = ramp
+## Weights at the grid vertex nearest a world position.
+func surface_weights(x: float, z: float) -> Color:
+	return _color_at(roundi((x + WORLD_SIZE * 0.5) / STEP),
+			roundi((z + WORLD_SIZE * 0.5) / STEP))
 
-	var material = StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.albedo_texture = texture
-	material.uv1_triplanar = true
-	material.uv1_world_triplanar = true
-	material.uv1_scale = Vector3(0.12, 0.12, 0.12)
-	material.roughness = 0.95
-	return material
+
+func _make_terrain_material() -> void:
+	_material = ShaderMaterial.new()
+	_material.shader = load("res://assets/shaders/terrain.gdshader")
+	_material.set_shader_parameter("grass_texture", TerrainTextures.grass())
+	_material.set_shader_parameter("dirt_texture", TerrainTextures.dirt())
+	_material.set_shader_parameter("sand_texture", TerrainTextures.sand())
+	_material.set_shader_parameter("rock_texture", TerrainTextures.rock())
+	_material.set_shader_parameter("variation_texture", TerrainTextures.variation())
+
+
+func terrain_material() -> ShaderMaterial:
+	return _material
 
 
 func _build_chunks() -> void:
@@ -294,9 +336,7 @@ func _build_collision() -> void:
 
 
 func _build_water() -> void:
-	var water_material = ShaderMaterial.new()
-	water_material.shader = load("res://assets/shaders/water.gdshader")
-	_add_plane(WATER_LEVEL, water_material)
+	_add_plane(WATER_LEVEL, water_materials.sea)
 
 	var seabed = StandardMaterial3D.new()
 	seabed.albedo_color = Color(0.05, 0.12, 0.14)
