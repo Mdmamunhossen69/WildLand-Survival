@@ -6,6 +6,7 @@ signal look_dragged(drag: Vector2)
 signal pause_requested
 
 const HudLayout = preload("res://scripts/ui/hud_layout.gd")
+const HudArt = preload("res://scripts/ui/hud_art.gd")
 
 const STICK_RADIUS = 95.0
 const INK = Color(1.0, 1.0, 1.0, 0.92)
@@ -21,11 +22,13 @@ var _look_finger = -1
 var _jump_finger = -1
 var _stick_origin = Vector2.ZERO
 var _stick_knob = Vector2.ZERO
+var _art: ImageTexture
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art = HudArt.build()
 	resized.connect(queue_redraw)
 
 
@@ -136,58 +139,39 @@ func _draw() -> void:
 	var rest: Vector2 = HudLayout.joystick_rest(safe_area())
 	var base: Vector2 = _stick_origin if _stick_finger != -1 else rest
 	var knob: Vector2 = _stick_knob if _stick_finger != -1 else rest
-	draw_circle(base, STICK_RADIUS, Color(0.03, 0.07, 0.08, 0.30))
-	draw_arc(base, STICK_RADIUS, 0.0, TAU, 64, Color(1, 1, 1, 0.55), 3.0, true)
-	# Small arrow heads mark the four directions.
-	for turn in 4:
-		var out: Vector2 = Vector2.UP.rotated(turn * PI * 0.5)
-		var side: Vector2 = out.orthogonal() * 10.0
-		var tip: Vector2 = base + out * (STICK_RADIUS - 12.0)
-		draw_polyline(PackedVector2Array([tip - out * 9.0 + side, tip, tip - out * 9.0 - side]),
-				Color(1, 1, 1, 0.5), 3.0, true)
-	draw_circle(knob + Vector2(0, 4), 43.0, Color(0, 0, 0, 0.22))
-	draw_circle(knob, 41.0, Color(0.95, 0.97, 0.96, 0.78))
-	draw_arc(knob, 28.0, 0.0, TAU, 40, Color(0.15, 0.25, 0.27, 0.35), 3.0, true)
+	_shape(HudArt.DISC, base, STICK_RADIUS, Color(0.03, 0.07, 0.08, 0.30))
+	_shape(HudArt.RING, base, STICK_RADIUS, Color(1, 1, 1, 0.55))
+	_shape(HudArt.ARROWS, base, STICK_RADIUS, Color(1, 1, 1, 0.55))
+	_shape(HudArt.DISC, knob + Vector2(0, 4), 43.0, Color(0, 0, 0, 0.22))
+	_shape(HudArt.DISC, knob, 41.0, Color(0.95, 0.97, 0.96, 0.78))
+	_shape(HudArt.RING, knob, 28.0, Color(0.15, 0.25, 0.27, 0.35))
 
 	var layout: Dictionary = buttons()
-	_draw_button(layout["jump"], "jump", "JUMP", _jump_finger != -1)
-	_draw_button(layout["run"], "run", "RUN", run_active)
-	_draw_button(layout["crouch"], "crouch", "CROUCH", crouch_active)
-	_draw_button(layout["pause"], "pause", "", false)
-
-
-func _draw_button(spec: Array, icon: String, caption: String, active: bool) -> void:
-	var centre: Vector2 = spec[0]
-	var radius: float = spec[1]
-	var fill: Color = Color(0.93, 0.62, 0.16, 0.82) if active else Color(0.03, 0.07, 0.08, 0.42)
-	draw_circle(centre + Vector2(0, 4), radius, Color(0, 0, 0, 0.18))
-	draw_circle(centre, radius, fill)
-	draw_arc(centre, radius, 0.0, TAU, 56, Color(1, 1, 1, 0.65), 3.0, true)
-
-	match icon:
-		"jump":
-			_icon_line(centre, radius, [Vector2(-0.28, -0.08), Vector2(0.0, -0.40),
-					Vector2(0.28, -0.08)])
-			_icon_line(centre, radius, [Vector2(0.0, -0.38), Vector2(0.0, 0.12)])
-		"run":
-			for shift in [-0.18, 0.16]:
-				_icon_line(centre, radius, [Vector2(shift - 0.14, -0.42),
-						Vector2(shift + 0.12, -0.16), Vector2(shift - 0.14, 0.10)])
-		"crouch":
-			_icon_line(centre, radius, [Vector2(-0.28, -0.34), Vector2(0.0, -0.04),
-					Vector2(0.28, -0.34)])
-			_icon_line(centre, radius, [Vector2(-0.32, 0.12), Vector2(0.32, 0.12)])
-		"pause":
-			for shift in [-0.24, 0.24]:
-				_icon_line(centre, radius, [Vector2(shift, -0.34), Vector2(shift, 0.34)])
-	if caption != "":
-		draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, radius * 0.60), caption,
+	_draw_button(layout["jump"], HudArt.JUMP, _jump_finger != -1)
+	_draw_button(layout["run"], HudArt.RUN, run_active)
+	_draw_button(layout["crouch"], HudArt.CROUCH, crouch_active)
+	_draw_button(layout["pause"], HudArt.PAUSE, false)
+	# All text comes after all shapes, so each kind is drawn in one batch.
+	for caption in [["jump", "JUMP"], ["run", "RUN"], ["crouch", "CROUCH"]]:
+		var centre: Vector2 = layout[caption[0]][0]
+		var radius: float = layout[caption[0]][1]
+		draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, radius * 0.60), caption[1],
 				HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 17, INK)
 
 
-## A stroke given in fractions of the button radius.
-func _icon_line(centre: Vector2, radius: float, points: Array) -> void:
-	var line = PackedVector2Array()
-	for point in points:
-		line.append(centre + point * radius)
-	draw_polyline(line, INK, maxf(4.0, radius * 0.09), true)
+func _draw_button(spec: Array, icon: int, active: bool) -> void:
+	var centre: Vector2 = spec[0]
+	var radius: float = spec[1]
+	var fill: Color = Color(0.93, 0.62, 0.16, 0.82) if active else Color(0.03, 0.07, 0.08, 0.42)
+	_shape(HudArt.DISC, centre + Vector2(0, 4), radius, Color(0, 0, 0, 0.18))
+	_shape(HudArt.DISC, centre, radius, fill)
+	_shape(HudArt.RING, centre, radius, Color(1, 1, 1, 0.65))
+	_shape(icon, centre, radius, INK)
+
+
+## Draws one cell of the shared art, scaled to the given radius and tinted.
+func _shape(cell: int, centre: Vector2, radius: float, color: Color) -> void:
+	var half: float = radius * HudArt.CELL * 0.5 / HudArt.RADIUS
+	draw_texture_rect_region(_art,
+			Rect2(centre - Vector2(half, half), Vector2(half, half) * 2.0),
+			HudArt.region(cell), color)

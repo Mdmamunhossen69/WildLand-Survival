@@ -134,6 +134,23 @@ func _run() -> void:
 			memory["process"], memory["engine"], memory["video"]])
 	_check(memory["video"] > 1.0, "video memory is reported by the renderer")
 
+	# What the on-screen interface itself costs.
+	_baseline()
+	await _frames(8)
+	await RenderingServer.frame_post_draw
+	var with_hud: int = RenderingServer.get_rendering_info(
+			RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	_main.controls.visible = false
+	_main.fps_label.visible = false
+	await _frames(8)
+	await RenderingServer.frame_post_draw
+	var without_hud: int = RenderingServer.get_rendering_info(
+			RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	_main.controls.visible = true
+	_main.fps_label.visible = true
+	print("HUD draw_calls=%d" % (with_hud - without_hud))
+	_check(with_hud - without_hud <= 10, "the interface costs at most 10 draw calls")
+
 	# Resolution scale, with the 2D interface hidden.
 	_baseline()
 	_main.controls.visible = false
