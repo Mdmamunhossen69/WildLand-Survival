@@ -1,6 +1,6 @@
 # Performance notes
 
-The profile table is current for v0.3.1. The measurements further down come from the
+The profile table is current for v0.3.2. The measurements further down come from the
 build **before** the visual pass (desktop OpenGL, 1280x720, run 47516942933).
 They count geometry and draw calls. **They are not phone frame rates.**
 
