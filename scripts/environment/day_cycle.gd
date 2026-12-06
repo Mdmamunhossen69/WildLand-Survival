@@ -5,6 +5,8 @@ signal sky_changed(horizon: Color, top: Color)
 
 const DAY_LENGTH = 960.0       # real seconds for 24 game hours
 const UPDATE_INTERVAL = 0.25
+# Sun height at which the one light passes from sun to moon.
+const HANDOVER = -0.05
 
 var time_of_day = 16.6
 var sun = DirectionalLight3D.new()
@@ -63,33 +65,44 @@ func _apply() -> void:
 	var angle: float = (time_of_day - 6.0) / 24.0 * TAU
 	var elevation: float = sin(angle)
 	var to_sun: Vector3 = Vector3(cos(angle), elevation * 0.85, 0.4).normalized()
-	var day: float = smoothstep(-0.08, 0.22, elevation)
-	var golden: float = day * (1.0 - smoothstep(0.15, 0.6, elevation))
+	var day: float = smoothstep(-0.18, 0.25, elevation)
+	var golden: float = smoothstep(-0.18, 0.02, elevation) * (
+			1.0 - smoothstep(0.12, 0.6, elevation))
+	var sunlight: Color = Color(1.0, 0.96, 0.90).lerp(Color(1.0, 0.62, 0.32), golden)
 
-	var is_day: bool = elevation > -0.05
-	var light_from: Vector3 = to_sun if is_day else Vector3(-to_sun.x, -to_sun.y, 0.4).normalized()
+	# Sun and moon share one light. Each fades to nothing at the handover, so
+	# the direction can switch without shadows or brightness jumping.
+	var moon_direction: Vector3 = Vector3(-to_sun.x, -to_sun.y, 0.4).normalized()
+	var is_day: bool = elevation > HANDOVER
+	var light_from: Vector3 = to_sun if is_day else moon_direction
 	sun.basis = Basis.looking_at(-light_from, Vector3.UP)
 	if is_day:
-		sun.light_color = Color(1.0, 0.96, 0.90).lerp(Color(1.0, 0.68, 0.38), golden)
-		sun.light_energy = 0.15 + 0.93 * day
+		sun.light_color = sunlight
+		sun.light_energy = 1.08 * smoothstep(HANDOVER, 0.25, elevation)
 	else:
 		sun.light_color = Color(0.55, 0.66, 0.95)
-		sun.light_energy = 0.2
+		sun.light_energy = 0.22 * smoothstep(-HANDOVER, 0.22, -elevation)
 
 	var horizon: Color = Color(0.05, 0.07, 0.15).lerp(Color(0.68, 0.80, 0.92), day)
-	horizon = horizon.lerp(Color(0.98, 0.66, 0.42), golden)
-	var top: Color = Color(0.01, 0.02, 0.06).lerp(Color(0.22, 0.47, 0.82), day)
+	horizon = horizon.lerp(Color(0.98, 0.64, 0.42), golden * 0.85)
+	var top: Color = Color(0.01, 0.02, 0.06).lerp(Color(0.20, 0.45, 0.82), day)
+	top = top.lerp(Color(0.24, 0.28, 0.55), golden * 0.5)
 	environment.ambient_light_color = Color(0.20, 0.27, 0.45).lerp(Color(0.62, 0.70, 0.84), day)
 	environment.ambient_light_energy = 0.58
-	environment.fog_light_color = horizon.lerp(Color(0.55, 0.62, 0.70), 0.3 * day)
+	# Distant land fades towards blue by day and towards the sky's glow at dusk.
+	var haze: Color = horizon.lerp(Color(0.50, 0.64, 0.82), 0.45 * day * (1.0 - golden))
+	environment.fog_light_color = haze
+	environment.fog_sun_scatter = 0.18 * golden
 
 	_sky_material.set_shader_parameter("top_color", top)
 	_sky_material.set_shader_parameter("horizon_color", horizon)
-	_sky_material.set_shader_parameter("sun_color", sun.light_color)
+	_sky_material.set_shader_parameter("sun_color", sunlight)
 	_sky_material.set_shader_parameter("cloud_color",
 			Color(0.09, 0.11, 0.18).lerp(Color(0.97, 0.97, 0.98), day).lerp(
-			Color(1.0, 0.80, 0.66), golden * 0.7))
+			Color(1.0, 0.72, 0.58), golden * 0.7))
 	_sky_material.set_shader_parameter("sun_direction", to_sun)
+	_sky_material.set_shader_parameter("moon_direction", moon_direction)
 	_sky_material.set_shader_parameter("night", 1.0 - day)
+	_sky_material.set_shader_parameter("dusk", golden)
 	_sky_material.set_shader_parameter("cloud_drift", _drift)
 	sky_changed.emit(horizon, top)

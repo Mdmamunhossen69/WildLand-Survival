@@ -86,7 +86,53 @@ func _test_day_cycle(main: Node) -> void:
 	var before: float = day.time_of_day
 	await create_timer(0.5).timeout
 	_check(day.time_of_day > before, "game time advances")
+	day.set_process(false)
+	_test_day_is_smooth(day)
+	_test_horizon(main)
+	day.set_process(true)
 	day.set_time(16.6)
+
+
+## Walks through a whole day in small steps looking for visible jumps.
+func _test_day_is_smooth(day: Node) -> void:
+	var worst_energy = 0.0
+	var worst_color = 0.0
+	var lit_flips = 0
+	var last = []
+	for i in 2401:
+		day.set_time(i * 0.01)
+		var now = [day.sun.light_energy, day.sun.global_basis.z,
+				day.environment.fog_light_color, day.environment.ambient_light_color]
+		if not last.is_empty():
+			worst_energy = maxf(worst_energy, absf(now[0] - last[0]))
+			for c in [2, 3]:
+				worst_color = maxf(worst_color, maxf(absf(now[c].r - last[c].r),
+						maxf(absf(now[c].g - last[c].g), absf(now[c].b - last[c].b))))
+			# The light may only jump round while it is practically off.
+			if now[1].angle_to(last[1]) > 0.08 and maxf(now[0], last[0]) > 0.03:
+				lit_flips += 1
+		last = now
+	print("      note day cycle steps: energy %.4f, colour %.4f, lit flips %d" % [
+			worst_energy, worst_color, lit_flips])
+	_check(worst_energy < 0.03 and worst_color < 0.03, "light and haze change smoothly all day")
+	_check(lit_flips == 0, "sun and moon hand over without shadows jumping")
+	day.set_time(16.6)
+
+
+func _test_horizon(main: Node) -> void:
+	var horizon = main.world.horizon
+	var day = main.world.day
+	day.set_time(12.0)
+	var noon: Color = horizon.materials[0].get_shader_parameter("ridge_color")
+	day.set_time(0.0)
+	var midnight: Color = horizon.materials[0].get_shader_parameter("ridge_color")
+	day.set_time(16.6)
+	var inside: bool = horizon.RINGS[0][0] < main.camera_rig.camera.far
+	var outside: bool = horizon.RINGS[1][0] > main.world.PLAY_LIMIT * 2.0
+	_check(horizon.get_child_count() == 2 and inside and outside,
+			"distant hills sit beyond the island and within view")
+	_check(noon.get_luminance() > midnight.get_luminance() + 0.2,
+			"distant hills follow the time of day")
 
 
 func _test_graphics(main: Node) -> void:

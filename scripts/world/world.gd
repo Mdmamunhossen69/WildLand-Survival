@@ -3,6 +3,7 @@ extends Node3D
 ## levels of detail, plus collision, rivers, vegetation and day cycle.
 
 const DayCycle = preload("res://scripts/environment/day_cycle.gd")
+const Horizon = preload("res://scripts/environment/horizon.gd")
 const Waterways = preload("res://scripts/world/waterways.gd")
 const WaterFeatures = preload("res://scripts/world/water_features.gd")
 const Vegetation = preload("res://scripts/world/vegetation.gd")
@@ -35,6 +36,7 @@ var water_features
 var water_materials
 var vegetation
 var day
+var horizon
 var timings = {}          # build step -> milliseconds
 var terrain_chunks = []
 var water_planes = []
@@ -58,6 +60,9 @@ func _ready() -> void:
 	_timed("vegetation", _build_vegetation)
 	day = DayCycle.new()
 	day.sky_changed.connect(water_materials.set_sky)
+	horizon = Horizon.new()
+	add_child(horizon)
+	day.sky_changed.connect(horizon.set_sky)
 	add_child(day)
 
 

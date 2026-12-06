@@ -163,6 +163,13 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
+          name: screenshot-7-sunset
+          path: build/shot_sunset.png
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
           name: build-logs
           path: "*.log"
           if-no-files-found: ignore
