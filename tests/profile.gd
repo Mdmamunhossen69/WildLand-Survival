@@ -129,6 +129,11 @@ func _run() -> void:
 		_check(short_trees["primitives"] < high["primitives"],
 				view[0] + ": shorter tree range draws fewer triangles")
 
+	var memory: Dictionary = load("res://scripts/core/memory_info.gd").read()
+	print("MEMORY process=%.0f engine=%.0f video=%.0f MB" % [
+			memory["process"], memory["engine"], memory["video"]])
+	_check(memory["video"] > 1.0, "video memory is reported by the renderer")
+
 	# Resolution scale, with the 2D interface hidden.
 	_baseline()
 	_main.controls.visible = false

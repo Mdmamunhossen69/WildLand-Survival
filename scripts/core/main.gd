@@ -9,6 +9,8 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
 const Benchmark = preload("res://scripts/core/benchmark.gd")
 const BenchmarkPanel = preload("res://scripts/ui/benchmark_panel.gd")
+const HudLayout = preload("res://scripts/ui/hud_layout.gd")
+const MemoryInfo = preload("res://scripts/core/memory_info.gd")
 
 const SPAWN_XZ = Vector2(0.0, 30.0)
 
@@ -21,6 +23,7 @@ var fps_label: Label
 var graphics_level = 1
 var benchmark
 var benchmark_panel
+var inset_override = null    # lets tests pretend the screen has a notch
 
 var _stats_time = 0.0
 var _stats_frames = 0
@@ -57,7 +60,7 @@ func _ready() -> void:
 	player.camera_rig = camera_rig
 
 	fps_label = Label.new()
-	fps_label.position = Vector2(24, 16)
+	fps_label.add_theme_font_size_override("font_size", 18)
 	fps_label.add_theme_constant_override("outline_size", 6)
 	fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	fps_label.text = version_text()
@@ -85,6 +88,17 @@ func _ready() -> void:
 
 	controls.look_dragged.connect(camera_rig.rotate_view)
 	controls.pause_requested.connect(pause)
+	controls.resized.connect(update_layout)
+	update_layout()
+
+
+## Keeps the interface clear of notches and rounded corners.
+func update_layout() -> void:
+	var insets: Vector4 = HudLayout.device_insets(controls.size) \
+			if inset_override == null else inset_override
+	controls.set_insets(insets)
+	fps_label.position = HudLayout.stats_position(controls.safe_area())
+	benchmark_panel.set_insets(insets)
 
 
 func apply_graphics(level: int) -> void:
@@ -140,14 +154,24 @@ func _process(_delta: float) -> void:
 	_stats_worst = maxf(_stats_worst, frame_ms)
 	if _stats_time < 0.5:
 		return
-	fps_label.text = version_text() + "  |  FPS %d  |  %.1f ms (worst %.0f)  |  %d draw calls  |  %s" % [
-			Engine.get_frames_per_second(), _stats_time * 1000.0 / _stats_frames, _stats_worst,
+	var memory: Dictionary = MemoryInfo.read()
+	fps_label.text = stats_text(Engine.get_frames_per_second(),
+			_stats_time * 1000.0 / _stats_frames, _stats_worst,
 			RenderingServer.get_rendering_info(
-					RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-			GraphicsSettings.LEVELS[graphics_level]["name"]]
+					RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), memory)
+	# A phone turned the other way round moves its notch without resizing.
+	update_layout()
 	_stats_time = 0.0
 	_stats_frames = 0
 	_stats_worst = 0.0
+
+
+func stats_text(fps: float, frame_ms: float, worst_ms: float, calls: int,
+		memory: Dictionary) -> String:
+	return "%s  |  %s  |  FPS %d  |  %.1f ms (worst %.0f)\n%d draw calls  |  RAM %s  |  video %s" % [
+			version_text(), GraphicsSettings.LEVELS[graphics_level]["name"], fps, frame_ms,
+			worst_ms, calls, MemoryInfo.text(memory["process"]),
+			MemoryInfo.text(memory["video"])]
 
 
 ## Back / Esc: stop a running test, close its report, or toggle pause.

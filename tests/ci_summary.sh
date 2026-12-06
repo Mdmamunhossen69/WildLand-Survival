@@ -21,4 +21,4 @@ echo "run $id: $state"
 log=$(gh run view "$id" -R "$R" --log | grep -v '36;1m' | cut -f1,3- \
   | sed -E 's/\xEF\xBB\xBF//; s/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //')
 printf 'passed checks: %s\n' "$(grep -c 'PASS  ' <<<"$log" || true)"
-grep -E 'FAIL  |failure\(s\)|check done|CLIPPED|SCRIPT ERROR|Parse Error|SHADER ERROR|ERROR:|##\[error\]|      (world|build steps|trees|note)' <<<"$log" | head -40 || true
+grep -E 'FAIL  |failure\(s\)|check done|CLIPPED|MEMORY |SCRIPT ERROR|Parse Error|SHADER ERROR|ERROR:|##\[error\]|      (world|build steps|trees|note)' <<<"$log" | head -40 || true

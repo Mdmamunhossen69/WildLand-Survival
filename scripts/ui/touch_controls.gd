@@ -5,11 +5,15 @@ extends Control
 signal look_dragged(drag: Vector2)
 signal pause_requested
 
+const HudLayout = preload("res://scripts/ui/hud_layout.gd")
+
 const STICK_RADIUS = 95.0
+const INK = Color(1.0, 1.0, 1.0, 0.92)
 
 var move_vector = Vector2.ZERO
 var run_active = false
 var crouch_active = false
+var insets = Vector4.ZERO
 
 var _jump_queued = false
 var _stick_finger = -1
@@ -25,15 +29,21 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 
-## Button layout, measured from the screen edges: name -> [centre, radius].
+func set_insets(value: Vector4) -> void:
+	if value.is_equal_approx(insets):
+		return
+	insets = value
+	queue_redraw()
+
+
+## The part of the screen free of notches and rounded corners.
+func safe_area() -> Rect2:
+	return HudLayout.safe_rect(size, insets)
+
+
+## Button name -> [centre, radius].
 func buttons() -> Dictionary:
-	var s: Vector2 = size
-	return {
-		"jump": [Vector2(s.x - 130.0, s.y - 140.0), 66.0],
-		"run": [Vector2(s.x - 285.0, s.y - 95.0), 52.0],
-		"crouch": [Vector2(s.x - 110.0, s.y - 300.0), 48.0],
-		"pause": [Vector2(s.x - 56.0, 56.0), 34.0],
-	}
+	return HudLayout.buttons(safe_area())
 
 
 func consume_jump() -> bool:
@@ -83,7 +93,8 @@ func handle_touch(finger: int, at: Vector2, pressed: bool) -> void:
 			queue_redraw()
 			return
 
-	if at.x < size.x * 0.45 and _stick_finger == -1:
+	var area: Rect2 = safe_area()
+	if at.x < area.position.x + area.size.x * 0.45 and _stick_finger == -1:
 		_stick_finger = finger
 		_stick_origin = at
 		_stick_knob = at
@@ -122,26 +133,61 @@ func _press(id: String, finger: int) -> void:
 
 
 func _draw() -> void:
-	var rest = Vector2(170.0, size.y - 170.0)
+	var rest: Vector2 = HudLayout.joystick_rest(safe_area())
 	var base: Vector2 = _stick_origin if _stick_finger != -1 else rest
 	var knob: Vector2 = _stick_knob if _stick_finger != -1 else rest
-	draw_circle(base, STICK_RADIUS, Color(0, 0, 0, 0.28))
-	draw_arc(base, STICK_RADIUS, 0.0, TAU, 48, Color(1, 1, 1, 0.45), 3.0)
-	draw_circle(knob, 40.0, Color(1, 1, 1, 0.55))
+	draw_circle(base, STICK_RADIUS, Color(0.03, 0.07, 0.08, 0.30))
+	draw_arc(base, STICK_RADIUS, 0.0, TAU, 64, Color(1, 1, 1, 0.55), 3.0, true)
+	# Small arrow heads mark the four directions.
+	for turn in 4:
+		var out: Vector2 = Vector2.UP.rotated(turn * PI * 0.5)
+		var side: Vector2 = out.orthogonal() * 10.0
+		var tip: Vector2 = base + out * (STICK_RADIUS - 12.0)
+		draw_polyline(PackedVector2Array([tip - out * 9.0 + side, tip, tip - out * 9.0 - side]),
+				Color(1, 1, 1, 0.5), 3.0, true)
+	draw_circle(knob + Vector2(0, 4), 43.0, Color(0, 0, 0, 0.22))
+	draw_circle(knob, 41.0, Color(0.95, 0.97, 0.96, 0.78))
+	draw_arc(knob, 28.0, 0.0, TAU, 40, Color(0.15, 0.25, 0.27, 0.35), 3.0, true)
 
 	var layout: Dictionary = buttons()
-	_draw_button(layout["jump"], "JUMP", _jump_finger != -1)
-	_draw_button(layout["run"], "RUN", run_active)
-	_draw_button(layout["crouch"], "CROUCH", crouch_active)
-	_draw_button(layout["pause"], "II", false)
+	_draw_button(layout["jump"], "jump", "JUMP", _jump_finger != -1)
+	_draw_button(layout["run"], "run", "RUN", run_active)
+	_draw_button(layout["crouch"], "crouch", "CROUCH", crouch_active)
+	_draw_button(layout["pause"], "pause", "", false)
 
 
-func _draw_button(spec: Array, text: String, active: bool) -> void:
+func _draw_button(spec: Array, icon: String, caption: String, active: bool) -> void:
 	var centre: Vector2 = spec[0]
 	var radius: float = spec[1]
-	var fill: Color = Color(0.95, 0.66, 0.2, 0.75) if active else Color(0, 0, 0, 0.35)
+	var fill: Color = Color(0.93, 0.62, 0.16, 0.82) if active else Color(0.03, 0.07, 0.08, 0.42)
+	draw_circle(centre + Vector2(0, 4), radius, Color(0, 0, 0, 0.18))
 	draw_circle(centre, radius, fill)
-	draw_arc(centre, radius, 0.0, TAU, 40, Color(1, 1, 1, 0.55), 3.0)
-	var font: Font = ThemeDB.fallback_font
-	draw_string(font, centre + Vector2(-radius, 7.0), text,
-			HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 20, Color.WHITE)
+	draw_arc(centre, radius, 0.0, TAU, 56, Color(1, 1, 1, 0.65), 3.0, true)
+
+	match icon:
+		"jump":
+			_icon_line(centre, radius, [Vector2(-0.28, -0.08), Vector2(0.0, -0.40),
+					Vector2(0.28, -0.08)])
+			_icon_line(centre, radius, [Vector2(0.0, -0.38), Vector2(0.0, 0.12)])
+		"run":
+			for shift in [-0.18, 0.16]:
+				_icon_line(centre, radius, [Vector2(shift - 0.14, -0.42),
+						Vector2(shift + 0.12, -0.16), Vector2(shift - 0.14, 0.10)])
+		"crouch":
+			_icon_line(centre, radius, [Vector2(-0.28, -0.34), Vector2(0.0, -0.04),
+					Vector2(0.28, -0.34)])
+			_icon_line(centre, radius, [Vector2(-0.32, 0.12), Vector2(0.32, 0.12)])
+		"pause":
+			for shift in [-0.24, 0.24]:
+				_icon_line(centre, radius, [Vector2(shift, -0.34), Vector2(shift, 0.34)])
+	if caption != "":
+		draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, radius * 0.60), caption,
+				HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 17, INK)
+
+
+## A stroke given in fractions of the button radius.
+func _icon_line(centre: Vector2, radius: float, points: Array) -> void:
+	var line = PackedVector2Array()
+	for point in points:
+		line.append(centre + point * radius)
+	draw_polyline(line, INK, maxf(4.0, radius * 0.09), true)

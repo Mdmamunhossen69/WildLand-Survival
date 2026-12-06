@@ -389,6 +389,102 @@ func _test_plant_variety(main: Node) -> void:
 	main.apply_graphics(original)
 
 
+func _circle_hits_rect(centre: Vector2, radius: float, rect: Rect2) -> bool:
+	return centre.distance_to(centre.clamp(rect.position, rect.end)) < radius
+
+
+## Lists everything that is off screen or on top of something else.
+func _layout_problems(main: Node) -> Array:
+	var hud = load("res://scripts/ui/hud_layout.gd")
+	var controls = main.controls
+	var area: Rect2 = controls.safe_area()
+	var circles: Dictionary = controls.buttons()
+	circles["joystick"] = [hud.joystick_rest(area), controls.STICK_RADIUS]
+	var rects: Dictionary = hud.reserved(area)
+	rects["stats"] = Rect2(main.fps_label.position, main.fps_label.get_minimum_size())
+	var problems = []
+	var names: Array = circles.keys()
+	for i in names.size():
+		var a: Array = circles[names[i]]
+		var half = Vector2(a[1], a[1])
+		if not area.encloses(Rect2(a[0] - half, half * 2.0)):
+			problems.append(names[i] + " is off screen")
+		for j in range(i + 1, names.size()):
+			var b: Array = circles[names[j]]
+			if a[0].distance_to(b[0]) < a[1] + b[1]:
+				problems.append(names[i] + " overlaps " + names[j])
+		for name in rects:
+			if _circle_hits_rect(a[0], a[1], rects[name]):
+				problems.append(names[i] + " overlaps " + name)
+	var boxes: Array = rects.keys()
+	for i in boxes.size():
+		if not area.encloses(rects[boxes[i]]):
+			problems.append(boxes[i] + " is off screen")
+		for j in range(i + 1, boxes.size()):
+			if rects[boxes[i]].intersects(rects[boxes[j]]):
+				problems.append(boxes[i] + " overlaps " + boxes[j])
+	return problems
+
+
+func _test_hud_layout(main: Node) -> void:
+	var hud = load("res://scripts/ui/hud_layout.gd")
+	var controls = main.controls
+	var original: Vector2 = controls.size
+	main.fps_label.text = main.stats_text(120.0, 33.3, 250.0, 999,
+			{"process": 1999.0, "video": 999.0})
+	var problems = []
+	var cases = 0
+	# 16:9, the tester's 1612x720 phone, 20:9, 21:9 and a 4:3 tablet.
+	for screen in [Vector2(1280, 720), Vector2(1612, 720), Vector2(1600, 720),
+			Vector2(1680, 720), Vector2(1280, 960)]:
+		for insets in [Vector4.ZERO, Vector4(90, 0, 0, 0), Vector4(0, 0, 90, 24),
+				Vector4(60, 30, 60, 30)]:
+			main.inset_override = insets
+			controls.size = screen
+			main.update_layout()
+			for problem in _layout_problems(main):
+				problems.append("%s %s: %s" % [screen, insets, problem])
+			cases += 1
+	for problem in problems.slice(0, 8):
+		print("      note layout: ", problem)
+	_check(cases == 20 and problems.is_empty(),
+			"buttons, stats and reserved HUD space fit 20 screen shapes without overlap")
+
+	var converted: Vector4 = hud.insets_from(Rect2i(120, 0, 2280, 1080),
+			Vector2i(2400, 1080), Vector2(1600, 720))
+	_check(converted.is_equal_approx(Vector4(80, 0, 0, 0)),
+			"a notch in screen pixels becomes the right inset")
+
+	main.inset_override = Vector4(90, 0, 90, 24)
+	controls.size = Vector2(1280, 720)
+	main.update_layout()
+	var jump: Vector2 = controls.buttons()["jump"][0]
+	controls.consume_jump()
+	controls.handle_touch(7, jump, true)
+	var pressed: bool = controls.consume_jump()
+	controls.handle_touch(7, jump, false)
+	_check(is_equal_approx(jump.x, 1280.0 - 90.0 - 130.0) and pressed,
+			"buttons move inside the safe area and still respond")
+
+	var menu_height: float = 0.0
+	for child in main.pause_menu.get_children():
+		if child is CenterContainer:
+			menu_height = child.get_child(0).get_combined_minimum_size().y
+	_check(menu_height > 300.0 and menu_height < 680.0, "pause menu fits a 720 high screen")
+
+	main.inset_override = null
+	controls.size = original
+	main.update_layout()
+
+
+func _test_memory(main: Node) -> void:
+	var memory: Dictionary = load("res://scripts/core/memory_info.gd").read()
+	print("      note memory MB: process %.0f, engine %.0f" % [
+			memory["process"], memory["engine"]])
+	_check(memory["process"] > 30.0 and memory["engine"] > 5.0,
+			"process and engine memory can be measured")
+
+
 func _run() -> void:
 	var started: int = Time.get_ticks_msec()
 	var main = load("res://scenes/main.tscn").instantiate()
@@ -468,6 +564,8 @@ func _run() -> void:
 	_test_ground(main)
 	await _test_character(main)
 	_test_plant_variety(main)
+	_test_hud_layout(main)
+	_test_memory(main)
 
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
