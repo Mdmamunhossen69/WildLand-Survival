@@ -13,7 +13,7 @@ States: **Verified** = checked on a real phone. **Tests pass** = automated check
 | 7 | Android optimisation | Not started |
 | 8 | Final APK verification | Not started |
 
-## Milestone 2 visual improvement (v0.3.1, branch `m2-visual`)
+## Milestone 2 visual improvement (v0.3.2, branch `m2-visual`)
 Built and passing automated checks; **how it looks has not been reviewed**.
 Water without regular stripes, four ground textures and beaches, jointed character with
 animations, palms and young trees, density per profile, smooth day and night, sunset sky,

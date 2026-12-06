@@ -12,7 +12,7 @@ on a real phone yet.
 1. ব্রাউজারে GitHub-এ **sign in** করুন। Sign in ছাড়া artifact ডাউনলোড হয় না।
 2. এই repository-র **Actions** ট্যাব খুলুন (না দেখা গেলে ব্রাউজারে "Desktop site" চালু করুন)।
 3. বাঁয়ের **Build Android APK**-এর তালিকা থেকে সবুজ টিক দেওয়া run বেছে নিন।
-   সর্বশেষ পরীক্ষার version (v0.3.1)-এর branch: `m2-visual`। `main` branch-এ শুধু Milestone 1 আছে।
+   সর্বশেষ পরীক্ষার version (v0.3.2)-এর branch: `m2-visual`। `main` branch-এ শুধু Milestone 1 আছে।
 4. পেজের নিচে **Artifacts** থেকে **WildLand-debug-apk** চাপুন। একটি `.zip` ফাইল নামবে।
 5. File manager-এ zip খুলে (extract করে) `WildLand-debug.apk` চাপুন।
 6. অনুমতি চাইলে **Install from this source** চালু করুন।
@@ -27,7 +27,7 @@ Artifact চিরকাল থাকে না; মেয়াদ শেষ �
 `WildLand-debug-apk` artifact, unzip, uninstall any older build, install the APK.
 
 ## কোন version চলছে
-খেলার ভেতরে ওপরের বাঁ দিকে version লেখা থাকে (যেমন `v0.3.1`)। লেখাটি না থাকলে পুরোনো app চলছে।
+খেলার ভেতরে ওপরের বাঁ দিকে version লেখা থাকে (যেমন `v0.3.2`)। লেখাটি না থাকলে পুরোনো app চলছে।
 
 ## ফোনে FPS পরীক্ষা
 1. গেম খুলে উপরে ডানের **II** চাপুন, তারপর **FPS Test (45 s)**।

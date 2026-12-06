@@ -15,9 +15,18 @@ errors and engine errors in the logs fail the build. The FPS tools add: profile 
 every instance, FPS arithmetic, the FPS test (start, finish, cancel, restore), resolution
 scaling and the Copy results button. See [performance notes](PERFORMANCE.md).
 
-## Visual improvement pass (v0.3.1, branch `m2-visual`)
-Run 47593564249: 77 passed checks, 0 failures; APK exported and signature verified; seven
-views rendered; graphics profile check passed.
+## Visual improvement pass (v0.3.2, branch `m2-visual`)
+Run 47594646654 (same game code as v0.3.2; only the version number changed after it):
+78 passed checks, 0 failures; APK exported and signature verified; seven views rendered;
+graphics profile check passed.
+
+| Draw calls (build server) | before the pass, Low / Medium / High | now |
+|---|---|---|
+| spawn | 101 / 199 / 250 | 89 / 184 / 243 |
+| forest | 95 / 167 / 211 | 99 / 159 / 209 |
+
+The first redrawn controls added about 55 draw calls; they are now drawn from one texture
+and cost 6, which the profile check holds to 10 or fewer.
 
 New checks cover: water materials, five ground materials, 17-bone character and its walk,
 run, crouch and jump poses, foot contact, plant kinds, ground cover per profile, smooth
@@ -27,7 +36,7 @@ Checks measure values, not appearance. The screenshots have **not** been looked 
 The "CLIPPED" figure counts near-white pixels including the on-screen controls.
 
 **Tester evidence:** one phone screenshot shows an older build installed and running. No
-phone has yet been confirmed to run v0.3.1.
+phone has yet been confirmed to run v0.3.2.
 
 ## Draw cost, Milestone 2 before the visual pass (build server, 1280x720)
 | View | Low tris / calls | Medium | High |
@@ -41,7 +50,7 @@ These are geometry counts, **not frame rates**. World generation took 837 ms on 
 server; a phone will be slower and has not been timed.
 
 ## Not tested
-- Installation and play of v0.3.1 on a real phone
+- Installation and play of v0.3.2 on a real phone
 - The FPS Test on a real phone (it has only run on the build server)
 - Visual quality: screenshots are saved with each build but have not been reviewed
 - Frame rate, heat, battery, multi-finger touch, notches, back button
